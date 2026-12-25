@@ -12,7 +12,8 @@ export ANDROID_KEYSTORE_PASSWORD
 case "$input" in
   *.apk)
     apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-    "$apksigner" sign --ks "$keystore" --ks-key-alias tumblepip \
+    # Version 4 signatures are a second file (.idsig) that only adb uses.
+    "$apksigner" sign --ks "$keystore" --ks-key-alias tumblepip --v4-signing-enabled false \
       --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD \
       --out "$output" "$input"
     certs=$("$apksigner" verify --print-certs "$output")
