@@ -1,0 +1,122 @@
+name: Build
+
+# Builds and signs the Android app. Called by ci.yml and release-please.yml.
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: dev, release or ci
+        type: string
+        required: true
+      name:
+        description: File name without the ending
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      build-number:
+        type: string
+        required: true
+      ref:
+        description: Git ref to build. Defaults to the commit that triggered the run.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TUMBLEPIP_NAME: ${{ inputs.name }}
+  TUMBLEPIP_CHANNEL: ${{ inputs.channel }}
+  # Only Google Play gets the released app, and it only takes bundles.
+  TUMBLEPIP_FILE: ${{ inputs.channel == 'release' && 'app.aab' || 'app.apk' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check the setup
+        env:
+          EMAIL: ${{ secrets.UNITY_EMAIL }}
+          PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          KEYSTORE: ${{ inputs.channel == 'release' && secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          CERTIFICATE: ${{ inputs.channel == 'release' && vars.ANDROID_RELEASE_CERTIFICATE || vars.ANDROID_DEV_CERTIFICATE }}
+        run: |
+          # An app signed with a throwaway key can't be updated.
+          if [ -z "$EMAIL" ] || [ -z "$PASSWORD" ] || [ -z "$KEYSTORE" ] || [ -z "$CERTIFICATE" ]; then
+            echo "::error::The Unity account or the Android signing key is missing. See docs/setup.md."
+            exit 1
+          fi
+      # Unity's image with the Android tools needs about 25 GB.
+      - uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          large-packages: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/cache@v5
+        with:
+          path: Library
+          key: library-android-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/**', 'Assets/**') }}
+          restore-keys: |
+            library-android-
+      - uses: game-ci/unity-builder@v6.0.1
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          buildMethod: Tumblepip.Editor.Build.Android
+          versioning: None
+          allowDirtyBuild: true
+          customParameters: >-
+            -output build/${{ env.TUMBLEPIP_FILE }}
+            -channel ${{ inputs.channel }}
+            -appVersion ${{ inputs.version }}
+            -versionCode ${{ inputs.build-number }}
+            -branch ${{ github.ref_name }}
+            -commit ${{ github.sha }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned
+          path: build/${{ env.TUMBLEPIP_FILE }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Unity signs with a debug key. This is a separate job, so that the real keys
+  # never share a machine with Unity's container.
+  sign:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Not the release's tag, so that older releases use the current script.
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned
+          path: unsigned
+      - name: Sign
+        env:
+          KEYSTORE: ${{ inputs.channel == 'release' && secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.channel == 'release' && secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
+          # SHA-256 fingerprint of the signing certificate. This is public.
+          EXPECTED: ${{ inputs.channel == 'release' && vars.ANDROID_RELEASE_CERTIFICATE || vars.ANDROID_DEV_CERTIFICATE }}
+        run: |
+          mkdir dist
+          base64 --decode <<< "$KEYSTORE" > "$RUNNER_TEMP/tumblepip.keystore"
+          bash tool/ci/sign.sh "unsigned/$TUMBLEPIP_FILE" "dist/$TUMBLEPIP_NAME.${TUMBLEPIP_FILE##*.}" \
+            "$RUNNER_TEMP/tumblepip.keystore" "$EXPECTED"
+          rm "$RUNNER_TEMP/tumblepip.keystore"
+      # Without an archive, an artifact can hold only one file.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*
+          archive: false
+          if-no-files-found: error

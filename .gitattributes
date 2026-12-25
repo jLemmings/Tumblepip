@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.unity text merge=unityyamlmerge
+*.asset text merge=unityyamlmerge
+*.mat text merge=unityyamlmerge
+*.bat text eol=crlf

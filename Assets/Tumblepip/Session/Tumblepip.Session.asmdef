@@ -1,0 +1,7 @@
+{
+    "name": "Tumblepip.Session",
+    "rootNamespace": "Tumblepip.Session",
+    "references": ["Tumblepip.Domain", "Tumblepip.Net"],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

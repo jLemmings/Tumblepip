@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  # Builds and publishes an existing release, e.g. if that failed before.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build and publish, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          # CI doesn't run on pull requests opened with the default token.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+  resolve:
+    needs: release-please
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.created == 'true') }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+    outputs:
+      tag: ${{ env.TAG }}
+      version: ${{ steps.read.outputs.version }}
+      number: ${{ steps.read.outputs.number }}
+    steps:
+      - name: Check that the release exists
+        run: gh release view "$TAG" --json tagName
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - id: read
+        run: |
+          version=$(< version.txt)
+          IFS=. read -r major minor patch <<< "$version"
+          # Google Play needs a higher number for every upload: 1.2.3 is 1002003.
+          {
+            echo "version=$version"
+            echo "number=$((major * 1000000 + minor * 1000 + patch))"
+          } >> "$GITHUB_OUTPUT"
+
+  # The bundle stays in this run and is not attached to the GitHub release: the
+  # released app is only published on Google Play.
+  #
+  # The conditions are explicit because a skipped job, such as release-please on
+  # a manual run, would otherwise skip everything after it.
+  build:
+    needs: resolve
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: release
+      name: tumblepip-${{ needs.resolve.outputs.version }}
+      version: ${{ needs.resolve.outputs.version }}
+      build-number: ${{ needs.resolve.outputs.number }}
+      ref: ${{ needs.resolve.outputs.tag }}
+    secrets: inherit
+
+  # Google Play trusts this workflow on master, so there is no key to store.
+  # Setting that up is described in docs/setup.md.
+  play:
+    needs: [resolve, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Two changes at once would cancel each other. store-listing.yml uses this too.
+    concurrency:
+      group: google-play
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      # Not the release's tag, so that older releases use the current script.
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tumblepip-${{ env.VERSION }}.aab
+          path: dist
+          skip-decompress: true
+      - id: play
+        uses: ./.github/actions/play-login
+        with:
+          identity-provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service-account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+      - name: Publish
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.token }}
+          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+        run: bash tool/ci/publish_play.sh "dist/tumblepip-$VERSION.aab" "$TRACK" "$VERSION"

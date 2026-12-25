@@ -1,0 +1,171 @@
+name: CI
+
+# Runs on pushes, not pull requests: each commit gets one run, and pull
+# requests still show its result.
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.mode }} tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # EditMode: rules, network and sessions. PlayMode: the whole app.
+        mode: [EditMode, PlayMode]
+    steps:
+      - name: Check the setup
+        env:
+          EMAIL: ${{ secrets.UNITY_EMAIL }}
+          PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -z "$EMAIL" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The Unity account is missing. See docs/setup.md."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v5
+        with:
+          path: Library
+          key: library-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/**', 'Assets/**') }}
+          restore-keys: |
+            library-${{ matrix.mode }}-
+      # unity-test-runner needs a licence file, which Unity no longer gives out
+      # for personal licences. This tool signs in with the account instead.
+      - uses: game-ci/cli@v0.1.86
+      - name: Test
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          MODE: ${{ matrix.mode }}
+          # Unity 6 can crash when it measures coverage in PlayMode.
+          COVERAGE: ${{ matrix.mode == 'EditMode' }}
+        run: |
+          game-ci test . --docker --testPlatforms "${MODE,,}" \
+            --artifactsPath test-results \
+            --coverageEnabled="$COVERAGE" \
+            --coverageOptions "generateHtmlReport;assemblyFilters:+Tumblepip.Domain,+Tumblepip.Net,+Tumblepip.Session"
+      - name: Check the coverage
+        if: matrix.mode == 'EditMode'
+        run: python3 tool/ci/check_coverage.py CodeCoverage 90
+      - name: Upload the results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.mode }}-results
+          path: test-results
+          if-no-files-found: ignore
+
+  # Quick checks that don't need Unity.
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -x tool/ci/*.sh tool/*.sh
+      - run: python3 tool/ci/check_listing.py
+      - run: python3 tool/ci/check_meta.py
+
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      dev: ${{ steps.plan.outputs.dev }}
+      tag: ${{ steps.plan.outputs.tag }}
+      name: ${{ steps.plan.outputs.name }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          version=$(< version.txt)
+          case "$BRANCH" in
+            renovate/* | release-please--*)
+              {
+                echo "dev=false"
+                echo "name=tumblepip-ci"
+                echo "version=$version"
+              } >> "$GITHUB_OUTPUT" ;;
+            *)
+              slug=$(bash tool/ci/branch_slug.sh "$BRANCH")
+              {
+                echo "dev=true"
+                echo "tag=dev-$slug"
+                echo "name=tumblepip-$slug-$version-dev.$RUN_NUMBER"
+                echo "version=$version-dev.$RUN_NUMBER"
+              } >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  build:
+    needs: [test, scripts, plan]
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: ${{ needs.plan.outputs.dev == 'true' && 'dev' || 'ci' }}
+      name: ${{ needs.plan.outputs.name }}
+      version: ${{ needs.plan.outputs.version }}
+      build-number: ${{ github.run_number }}
+    secrets: inherit
+
+  dev-release:
+    needs: [plan, build]
+    if: needs.plan.outputs.dev == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      NAME: ${{ needs.plan.outputs.name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+          pattern: "*.apk"
+      - name: Write release notes
+        run: |
+          {
+            echo "Newest test build of \`$BRANCH\`: version $VERSION, commit $GITHUB_SHA. [Build log]($RUN_URL)"
+            echo
+            echo "Open \`$NAME.apk\` on an Android phone and allow installing from this source. It installs as **Tumblepip Dev**, next to the released app."
+            echo
+            echo "Earlier versions are under Assets. Everything here is deleted with the branch."
+          } > notes.md
+      - name: Publish to the branch's dev release
+        run: |
+          # The branch may have been deleted while this was building.
+          if ! gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --silent; then
+            echo "::notice::$BRANCH no longer exists, so nothing was published."
+            exit 0
+          fi
+          title="Dev · $BRANCH · $VERSION"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Add to the release, so earlier versions stay available.
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true --silent ||
+              echo "::warning::Could not move the tag $TAG. The files are up to date."
+          else
+            gh release create "$TAG" dist/* \
+              --target "$GITHUB_SHA" --title "$title" --notes-file notes.md \
+              --prerelease --latest=false
+          fi

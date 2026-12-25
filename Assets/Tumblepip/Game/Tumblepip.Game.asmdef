@@ -1,0 +1,6 @@
+{
+    "name": "Tumblepip.Game",
+    "rootNamespace": "Tumblepip",
+    "references": ["Tumblepip.Domain", "Tumblepip.Net", "Tumblepip.Session", "Unity.InputSystem"],
+    "autoReferenced": true
+}

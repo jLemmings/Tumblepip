@@ -1,0 +1,7 @@
+{
+    "name": "Tumblepip.Editor",
+    "rootNamespace": "Tumblepip.Editor",
+    "references": ["Tumblepip.Domain", "Tumblepip.Game", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

@@ -1,0 +1,31 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/TestResults/
+*.csproj
+*.sln
+*.slnx
+*.user
+.vs/
+.vscode/
+.idea/
+.DS_Store
+
+# Builds
+*.apk
+*.aab
+
+# Signing keys must never be committed
+*.jks
+*.keystore
+/.utmp/
+
+# Test coverage
+/CodeCoverage/

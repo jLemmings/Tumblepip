@@ -1,0 +1,14 @@
+Pip lives on top of the dice. Run in any direction and the die underfoot rolls along, showing a new number on top.
+
+Put as many dice next to each other as the number they show: two 2s, three 3s, all the way to six 6s. They glow and sink into the board. While they do, roll another die with the same number against them to start a chain. Every link is worth more than the last.
+
+But new dice keep rising from the floor, faster and faster. When the board is full, the game is over.
+
+• Easy to learn, and tricky to master: think about which side comes up next
+• Play alone and beat your best score
+• Up to four players on the same Wi-Fi, each on their own phone
+• Versus: the highest score after three minutes wins
+• Co-op: keep the board clear together
+• Swipe anywhere or use the arrow buttons
+• No ads, no purchases and no account
+• Works offline

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "customManagers": [
+    {
+      "description": "Unity packages that are not part of the editor",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Packages/manifest\\.json$/"],
+      "matchStrings": ["\"(?<depName>com\\.unity\\.testtools\\.[a-z.]+)\": \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "npm",
+      "registryUrlTemplate": "https://packages.unity.com"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One pull request for all minor and patch updates",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "minor and patch updates",
+      "groupSlug": "non-major"
+    },
+    {
+      "description": "Merge low-risk updates once CI passes",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "test tools and actions",
+      "groupSlug": "tooling",
+      "automerge": true
+    },
+    {
+      "description": "Unity: only fixes for the same LTS version. Moving to a newer one is done by hand",
+      "matchManagers": ["unity3d"],
+      "allowedVersions": "/^6000\\.7\\./",
+      "groupName": "Unity editor",
+      "groupSlug": "unity",
+      "automerge": false
+    }
+  ]
+}

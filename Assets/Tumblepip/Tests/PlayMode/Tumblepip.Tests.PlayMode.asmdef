@@ -1,0 +1,9 @@
+{
+    "name": "Tumblepip.Tests.PlayMode",
+    "rootNamespace": "Tumblepip.Tests",
+    "references": ["Tumblepip.Domain", "Tumblepip.Net", "Tumblepip.Session", "Tumblepip.Game", "Unity.InputSystem", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

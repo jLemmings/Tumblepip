@@ -1,0 +1,7 @@
+{
+    "name": "Tumblepip.Net",
+    "rootNamespace": "Tumblepip.Net",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

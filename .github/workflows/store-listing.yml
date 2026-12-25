@@ -1,0 +1,36 @@
+name: Store listing
+
+# Puts the texts and images in docs/store/listing on Google Play.
+on:
+  push:
+    branches: [master]
+    paths:
+      - docs/store/listing/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# Two changes at once would cancel each other. release-please.yml uses this too.
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the texts and images
+        run: python3 tool/ci/check_listing.py
+      - id: play
+        uses: ./.github/actions/play-login
+        with:
+          identity-provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service-account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+      - name: Publish
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.token }}
+        run: bash tool/ci/publish_listing.sh

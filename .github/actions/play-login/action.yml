@@ -1,0 +1,30 @@
+name: Sign in to Google Play
+description: Gets a short-lived access token. Google trusts this repository's master branch, so there is no key to store.
+inputs:
+  identity-provider:
+    description: The repository variable PLAY_IDENTITY_PROVIDER
+    required: true
+  service-account:
+    description: The repository variable PLAY_SERVICE_ACCOUNT
+    required: true
+outputs:
+  token:
+    description: The access token
+    value: ${{ steps.auth.outputs.access_token }}
+runs:
+  using: composite
+  steps:
+    - name: Check the setup
+      if: inputs.identity-provider == '' || inputs.service-account == ''
+      shell: bash
+      run: |
+        echo "::error::Publishing to Google Play is not set up yet. See docs/setup.md."
+        exit 1
+    - id: auth
+      uses: google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ inputs.identity-provider }}
+        service_account: ${{ inputs.service-account }}
+        token_format: access_token
+        access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+        create_credentials_file: false

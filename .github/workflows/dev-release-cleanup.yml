@@ -1,0 +1,24 @@
+name: Clean up dev release
+
+# GitHub only runs this once the file is on the default branch.
+on: delete
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.ref }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          tag="dev-$(bash tool/ci/branch_slug.sh "$BRANCH")"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release delete "$tag" --cleanup-tag --yes
+          else
+            echo "$BRANCH has no dev release."
+          fi
