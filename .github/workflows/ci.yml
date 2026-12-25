@@ -44,6 +44,10 @@ jobs:
       # unity-test-runner needs a licence file, which Unity no longer gives out
       # for personal licences. This tool signs in with the account instead.
       - uses: game-ci/cli@v0.1.86
+        with:
+          # Without it, the installer asks GitHub for the latest version, which
+          # GitHub often refuses. Renovate updates both.
+          version: v0.1.86
       - name: Test
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}

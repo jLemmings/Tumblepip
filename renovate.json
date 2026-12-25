@@ -9,6 +9,13 @@
       "matchStrings": ["\"(?<depName>com\\.unity\\.testtools\\.[a-z.]+)\": \"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "npm",
       "registryUrlTemplate": "https://packages.unity.com"
+    },
+    {
+      "description": "The version input of game-ci/cli, next to the action's own",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["uses: (?<depName>game-ci/cli)@[\\s\\S]*?version: (?<currentValue>v[\\d.]+)"],
+      "datasourceTemplate": "github-tags"
     }
   ],
   "packageRules": [
