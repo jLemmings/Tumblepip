@@ -10,9 +10,21 @@ using Tumblepip.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using static Tumblepip.UI.Words;
 
 namespace Tumblepip
 {
+    /// <summary>What the player chose on the start screen.</summary>
+    public enum PlayKind
+    {
+        Solo,
+        Daily,
+        Puzzle,
+        Tutorial,
+        Computer,
+        Together,
+    }
+
     /// <summary>Connects the game, the 3D view and the screens.</summary>
     public sealed class App : MonoBehaviour
     {
@@ -36,19 +48,35 @@ namespace Tumblepip
         private bool _joining;
         private int _shownPlayer = -1;
         private int _lastBusy;
+        private int _day;
 
         /// <summary>Tests replace it before the app starts.</summary>
         public static SavedData SavedOverride { get; set; }
+
+        /// <summary>A language tag such as de-CH, for tests.</summary>
+        public static string LanguageOverride { get; set; }
 
         public SavedData Saved { get; private set; }
         public BuildInfo Build { get; private set; }
 
         /// <summary>Null on the start screen.</summary>
         public MatchSession Session => _session;
+        public PlayKind Kind { get; private set; }
+
+        /// <summary>Counts from 0.</summary>
+        public int PuzzleIndex { get; private set; }
+
+        /// <summary>Such as 20261224.</summary>
+        public static int Today => (DateTime.Today.Year * 10000) + (DateTime.Today.Month * 100) + DateTime.Today.Day;
+
+        /// <summary>Such as 2026-12-24, which every language understands.</summary>
+        public static string DateOf(int day) => $"{day / 10000}-{day / 100 % 100:00}-{day % 100:00}";
+
         public IReadOnlyList<FoundGame> NearbyGames => _search?.Games ?? NoGames;
 
         private void Awake()
         {
+            Language = LanguageOverride ?? Phone.Language;
             Saved = SavedOverride ?? new SavedData();
             Build = BuildInfo.Load();
             Application.targetFrameRate = 60;
@@ -74,8 +102,13 @@ namespace Tumblepip
             if (!paused) return;
             Release();
             // Android stops the app soon, and guests would wait without knowing why.
-            (_session as LocalSession)?.SetPaused(true);
+            // In the introduction, time stands still by itself.
+            if (Kind != PlayKind.Tutorial) (_session as LocalSession)?.SetPaused(true);
+            // The app may never come back.
+            SaveProgress();
         }
+
+        private void OnApplicationQuit() => SaveProgress();
 
         private void Update()
         {
@@ -98,19 +131,112 @@ namespace Tumblepip
         public void ShowSettings() => Show(new SettingsScreen(this));
         public void ShowTogether() => ShowTogether("");
 
+        public void ShowDaily() => Show(new DailyScreen(this));
+        public void ShowPuzzles() => Show(new PuzzlesScreen(this));
+        public void ShowComputer() => Show(new ComputerScreen(this));
+
+        /// <summary>A new game, or the introduction for someone who has never played.</summary>
         public void PlaySolo()
         {
-            _session?.Dispose();
+            if (!Saved.KnowsRules)
+            {
+                StartTutorial();
+                return;
+            }
+            Saved.SoloGame = null;
             var solo = new LocalSession(Saved.Name);
             solo.StartGame(NewSeed());
-            Enter(solo);
+            Enter(solo, PlayKind.Solo);
+        }
+
+        public void ContinueSolo()
+        {
+            var game = Saved.SoloGame;
+            if (game == null) PlaySolo();
+            else Resume(game, PlayKind.Solo);
+        }
+
+        public void PlayDaily()
+        {
+            var day = Today;
+            // It may have become tomorrow, or yesterday in the settings, since the page opened.
+            if (Saved.DailyResultOf(day) != null)
+            {
+                ShowDaily();
+                return;
+            }
+            _day = day;
+            var game = Saved.DailyGameOf(day);
+            if (game != null)
+            {
+                Resume(game, PlayKind.Daily);
+                return;
+            }
+            var session = new LocalSession(Saved.Name);
+            session.StartGame(DailyGame.Start(day));
+            // Counts as started from now on, because there is only one try.
+            Saved.SaveDaily(day, session.Game);
+            Enter(session, PlayKind.Daily);
+        }
+
+        public void ShareDaily()
+        {
+            if (Saved.DailyResultOf(_day == 0 ? Today : _day) is var (score, chain))
+            {
+                Phone.Share(Tr("Tumblepip, daily game of {0}: {1} points, longest chain {2}",
+                    DateOf(_day == 0 ? Today : _day), score, chain));
+            }
+        }
+
+        public void PlayPuzzle(int index)
+        {
+            PuzzleIndex = index;
+            var session = new LocalSession(Saved.Name);
+            session.StartGame(Puzzle.All[index].Start());
+            Enter(session, PlayKind.Puzzle);
+        }
+
+        public void RetryPuzzle() => PlayPuzzle(PuzzleIndex);
+
+        public void PlayComputer()
+        {
+            var bots = new BotLevel[Saved.Opponents];
+            for (var i = 0; i < bots.Length; i++) bots[i] = Saved.OpponentLevel;
+            var session = new LocalSession(Saved.Name, bots);
+            session.StartGame(NewSeed());
+            Enter(session, PlayKind.Computer);
+        }
+
+        public void StartTutorial() => Enter(new TutorialSession(Saved.Name), PlayKind.Tutorial);
+
+        /// <summary>Done or skipped. Goes on to the game that the player wanted to play.</summary>
+        public void FinishTutorial()
+        {
+            Saved.KnowsRules = true;
+            ContinueSolo();
+        }
+
+        private void Resume(Game game, PlayKind kind)
+        {
+            var session = new LocalSession(Saved.Name);
+            session.StartGame(game);
+            // Time to look at the board first.
+            session.SetPaused(true);
+            Enter(session, kind);
+        }
+
+        private void SaveProgress()
+        {
+            if (_session == null || _session.Phase != SessionPhase.Playing) return;
+            if (Kind == PlayKind.Solo) Saved.SoloGame = _session.Game;
+            if (Kind == PlayKind.Daily) Saved.SaveDaily(_day, _session.Game);
         }
 
         public void Host()
         {
             StopSearching();
             Phone.ReceiveBroadcasts(true);
-            Enter(new HostSession(Saved.Name, new LanHost()));
+            Enter(new HostSession(Saved.Name, new LanHost()), PlayKind.Together);
         }
 
         public void StartHosted() => (_session as HostSession)?.StartGame(NewSeed());
@@ -119,7 +245,7 @@ namespace Tumblepip
         {
             if (_joining) return;
             _joining = true;
-            (_screen as TogetherScreen)?.Say("Connecting…");
+            (_screen as TogetherScreen)?.Say(Tr("Connecting…"));
             var connection = await Lan.Connect(endPoint);
             _joining = false;
             // The player may have left this screen in the meantime.
@@ -130,23 +256,39 @@ namespace Tumblepip
             }
             if (connection == null)
             {
-                together.Say("No answer. Check that both phones are on the same Wi-Fi.");
+                together.Say(Tr("No answer. Check that both phones are on the same Wi-Fi."));
                 return;
             }
             StopSearching();
-            Enter(new GuestSession(Saved.Name, connection));
+            Enter(new GuestSession(Saved.Name, connection, endPoint), PlayKind.Together);
         }
 
         /// <param name="message">Shown on the next screen, if there is something to say.</param>
         public void LeaveSession(string message)
         {
-            var wasSolo = _session != null && _session.GetType() == typeof(LocalSession);
+            SaveProgress();
             _session?.Dispose();
             _session = null;
             Phone.ReceiveBroadcasts(false);
             _board.Clear();
-            if (wasSolo) ShowHome();
-            else ShowTogether(message);
+            switch (Kind)
+            {
+                case PlayKind.Daily:
+                    ShowDaily();
+                    break;
+                case PlayKind.Puzzle:
+                    ShowPuzzles();
+                    break;
+                case PlayKind.Computer:
+                    ShowComputer();
+                    break;
+                case PlayKind.Together:
+                    ShowTogether(message);
+                    break;
+                default:
+                    ShowHome();
+                    break;
+            }
         }
 
         public void Press(Direction direction) => _session?.Press(direction);
@@ -166,15 +308,20 @@ namespace Tumblepip
             _search = null;
         }
 
-        private void Enter(MatchSession session)
+        private void Enter(MatchSession session, PlayKind kind)
         {
+            _session?.Dispose();
             _session = session;
+            Kind = kind;
+            _wasOver = false;
             _session.Matched += OnMatched;
             _board.Clear();
-            Show(session.Phase == SessionPhase.Playing
-                ? new PlayScreen(this, session)
-                : (UI.Screen)new LobbyScreen(this, session));
+            Show(session.Phase == SessionPhase.Playing ? NewBoardScreen() : new LobbyScreen(this, session));
         }
+
+        private UI.Screen NewBoardScreen() => _session is TutorialSession tutorial
+            ? new TutorialScreen(this, tutorial)
+            : (UI.Screen)new PlayScreen(this, _session);
 
         private void Show(UI.Screen screen)
         {
@@ -194,13 +341,13 @@ namespace Tumblepip
                 case SessionPhase.Closed:
                     LeaveSession(Explain(_session.ClosedBecause));
                     break;
-                case SessionPhase.Lobby when _screen is PlayScreen:
+                case SessionPhase.Lobby when _screen is BoardScreen:
                     Show(new LobbyScreen(this, _session));
                     break;
-                case SessionPhase.Playing when !(_screen is PlayScreen) || _wasOver:
+                case SessionPhase.Playing when !(_screen is BoardScreen) || _wasOver:
                     _wasOver = false;
                     _board.Clear();
-                    Show(new PlayScreen(this, _session));
+                    Show(NewBoardScreen());
                     break;
                 case SessionPhase.Over when !_wasOver:
                     _wasOver = true;
@@ -213,19 +360,36 @@ namespace Tumblepip
 
         private void OnGameOver()
         {
-            Sound(_sounds.Over);
-            if (_session.GetType() != typeof(LocalSession)) return;
-            var me = _session.Game.Players[0];
-            if (Saved.RecordSolo(me.Score, me.BestChain)) (_screen as PlayScreen)?.SetRecord();
+            var game = _session.Game;
+            // The highest sound of a chain is a good fanfare.
+            if (Kind == PlayKind.Tutorial || game.IsSolved) Sound(() => _sounds.Match(5));
+            else Sound(_sounds.Over);
+            switch (Kind)
+            {
+                case PlayKind.Solo:
+                    Saved.SoloGame = null;
+                    if (Saved.RecordSolo(game.Players[0].Score, game.Players[0].BestChain))
+                        (_screen as PlayScreen)?.SetRecord();
+                    break;
+                case PlayKind.Daily:
+                    Saved.FinishDaily(_day, game.Players[0].Score, game.Players[0].BestChain);
+                    break;
+                case PlayKind.Puzzle when game.IsSolved:
+                    Saved.MarkSolved(PuzzleIndex);
+                    break;
+                case PlayKind.Tutorial:
+                    Saved.KnowsRules = true;
+                    break;
+            }
         }
 
         private static string Explain(CloseReason reason) => reason switch
         {
-            CloseReason.HostLeft => "The host closed the game.",
-            CloseReason.ConnectionLost => "The connection was lost.",
-            CloseReason.GameFull => "That game is full.",
-            CloseReason.AlreadyPlaying => "That game has already started.",
-            CloseReason.DifferentVersion => "You have different versions of Tumblepip. Update it on both phones.",
+            CloseReason.HostLeft => Tr("The host closed the game."),
+            CloseReason.ConnectionLost => Tr("The connection was lost."),
+            CloseReason.GameFull => Tr("That game is full."),
+            CloseReason.AlreadyPlaying => Tr("That game has already started."),
+            CloseReason.DifferentVersion => Tr("You have different versions of Tumblepip. Update it on both phones."),
             _ => "",
         };
 
@@ -310,7 +474,7 @@ namespace Tumblepip
         private void ReadKeys()
         {
             var keys = Keyboard.current;
-            if (keys == null || !(_screen is PlayScreen)) return;
+            if (keys == null || !(_screen is BoardScreen)) return;
             Key(keys.upArrowKey, keys.wKey, Direction.North);
             Key(keys.rightArrowKey, keys.dKey, Direction.East);
             Key(keys.downArrowKey, keys.sKey, Direction.South);

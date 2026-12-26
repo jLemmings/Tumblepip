@@ -46,8 +46,22 @@ namespace Tumblepip.Domain
         public bool IsBoardFull =>
             _dice.Count == Config.Width * Config.Height && _dice.All(d => d.Phase == DiePhase.Solid);
 
-        public bool IsOver =>
-            IsBoardFull || (Config.Mode == GameMode.Versus && TicksRemaining == 0);
+        public bool IsOver => Config.Mode switch
+        {
+            GameMode.Puzzle => Config.MaxMoves > 0 && (_dice.Count == 0 || (IsWaiting && MovesLeft == 0)),
+            GameMode.Versus => IsBoardFull || TicksRemaining == 0,
+            _ => IsBoardFull,
+        };
+
+        /// <summary>A puzzle whose last dice are sinking or gone.</summary>
+        public bool IsSolved => Config.Mode == GameMode.Puzzle && Config.MaxMoves > 0
+            && _dice.All(d => d.Phase == DiePhase.Sinking);
+
+        public int MovesLeft => Math.Max(0, Config.MaxMoves - _players.Sum(p => p.Moves));
+
+        /// <summary>In a puzzle, time stands still until someone moves.</summary>
+        public bool IsWaiting => Config.Mode == GameMode.Puzzle && !IsSolved
+            && _players.All(p => p.BusyTicks == 0) && _dice.All(d => d.Phase != DiePhase.Moving);
 
         public int TotalScore => _players.Sum(p => p.Score);
 
@@ -129,12 +143,20 @@ namespace Tumblepip.Domain
         {
             var matches = new List<DiceMatched>();
             if (IsOver) return matches;
+            if (IsWaiting)
+            {
+                // Without a tick, so that hesitating between moves changes nothing.
+                foreach (var p in _players)
+                    if (inputs.TryGetValue(p.Id, out var direction)) Move(p, direction);
+                return matches;
+            }
             Tick++;
             AdvanceDice(matches);
             foreach (var p in _players)
                 if (p.BusyTicks > 0) p.BusyTicks--;
             // Rotate who goes first, so nobody always wins a race for a cell.
-            for (var i = 0; i < _players.Count; i++)
+            var mayMove = Config.Mode != GameMode.Puzzle || Config.MaxMoves == 0 || (MovesLeft > 0 && !IsSolved);
+            for (var i = 0; mayMove && i < _players.Count; i++)
             {
                 var p = _players[(i + Tick) % _players.Count];
                 if (p.BusyTicks == 0 && inputs.TryGetValue(p.Id, out var direction)) Move(p, direction);
@@ -216,6 +238,7 @@ namespace Tumblepip.Domain
             p.X = x;
             p.Y = y;
             p.BusyTicks = Config.MoveTicks;
+            p.Moves++;
         }
 
         /// <summary>Looks for a match around a die that has just landed.</summary>

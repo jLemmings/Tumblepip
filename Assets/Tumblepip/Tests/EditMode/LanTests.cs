@@ -47,6 +47,16 @@ namespace Tumblepip.Tests
             return guest;
         }
 
+        /// <summary>A guest that knows where to connect again, and the connection to cut.</summary>
+        private (GuestSession Guest, Connection Line) JoinForGood(string name)
+        {
+            var line = Connect();
+            var guest = new GuestSession(name, line, new IPEndPoint(IPAddress.Loopback, _lan.Port));
+            _open.Add(guest);
+            Until(() => guest.Phase == SessionPhase.Lobby, "joining");
+            return (guest, line);
+        }
+
         /// <summary>Runs all sessions until something is true.</summary>
         private void Until(Func<bool> condition, string what, float speed = 1)
         {
@@ -159,6 +169,86 @@ namespace Tumblepip.Tests
             guest.Dispose();
             Until(() => _host.Game.Players.Count == 1, "leaving");
             Assert.That(_host.Seats, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void SomeoneWhoLostTheConnectionGetsTheirPlaceBack()
+        {
+            var (ben, line) = JoinForGood("Ben");
+            _host.StartGame(5);
+            Until(() => ben.Phase == SessionPhase.Playing, "starting");
+            line.Dispose();
+            Until(() => ben.IsReconnecting, "noticing");
+            Assert.That(ben.Phase, Is.EqualTo(SessionPhase.Playing));
+            Until(() => !ben.IsReconnecting && _host.Seats.All(s => !s.IsAway), "coming back");
+            Assert.That((ben.LocalPlayerId, _host.Seats.Count, _host.Game.Players.Count), Is.EqualTo((1, 2, 2)));
+            var x = _host.Game.PlayerById(1).X;
+            ben.Press(Direction.West);
+            ben.Release();
+            Until(() => ben.Game.PlayerById(1).X == x - 1, "moving again");
+        }
+
+        [Test]
+        public void APlaceIsKeptForAWhileOnly()
+        {
+            var (ben, line) = JoinForGood("Ben");
+            var cem = Join("Cem");
+            Until(() => cem.Phase == SessionPhase.Lobby, "Cem joining");
+            _host.StartGame(5);
+            Until(() => ben.Phase == SessionPhase.Playing && cem.Phase == SessionPhase.Playing, "starting");
+            // Ben's phone is off, so it doesn't come back.
+            _open.Remove(ben);
+            line.Dispose();
+            Until(() => cem.Seats.Any(s => s.Name == "Ben" && s.IsAway), "everyone seeing it");
+            Assert.That(_host.Game.Players, Has.Count.EqualTo(3));
+            Until(() => _host.Game.Players.Count == 2, "giving up", 25);
+            Assert.That(_host.Seats.Select(s => s.Name), Is.EqualTo(new[] { "Anna", "Cem" }));
+        }
+
+        [Test]
+        public void AStrangerCannotTakeAPlace()
+        {
+            var (ben, line) = JoinForGood("Ben");
+            _host.StartGame(5);
+            Until(() => ben.Phase == SessionPhase.Playing, "starting");
+            _open.Remove(ben);
+            line.Dispose();
+            Until(() => _host.Seats.Any(s => s.IsAway), "noticing");
+            var stranger = Join("Ben");
+            Until(() => stranger.Phase == SessionPhase.Closed, "refusing");
+            Assert.That(stranger.ClosedBecause, Is.EqualTo(CloseReason.AlreadyPlaying));
+            Assert.That(_host.Seats.Any(s => s.IsAway), Is.True);
+        }
+
+        [Test]
+        public void GuestsGiveUpWhenTheHostIsGoneForGood()
+        {
+            var (ben, line) = JoinForGood("Ben");
+            _host.StartGame(5);
+            Until(() => ben.Phase == SessionPhase.Playing, "starting");
+            _open.Remove(_host);
+            _lan.Dispose();
+            line.Dispose();
+            Until(() => ben.Phase == SessionPhase.Closed, "giving up", 25);
+            Assert.That(ben.ClosedBecause, Is.EqualTo(CloseReason.ConnectionLost));
+        }
+
+        [Test]
+        public void TheComputerFillsEmptyPlaces()
+        {
+            _host.AddBot(BotLevel.Hard);
+            var ben = Join("Ben");
+            Until(() => ben.Seats.Count == 3, "joining");
+            Assert.That(ben.Seats.Select(s => s.Name), Is.EqualTo(new[] { "Anna", "Bot 1", "Ben" }));
+            _host.ChangeBot(1, BotLevel.Easy);
+            Assert.That(_host.Bots[1], Is.EqualTo(BotLevel.Easy));
+            _host.AddBot(BotLevel.Easy);
+            _host.AddBot(BotLevel.Easy);
+            Assert.That(_host.Seats, Has.Count.EqualTo(4));
+            _host.ChangeBot(3, null);
+            _host.StartGame(5);
+            Until(() => ben.Phase == SessionPhase.Playing && ben.Game.PlayerById(1).Moves > 0, "the bot moving");
+            Assert.That(ben.Game.Players, Has.Count.EqualTo(3));
         }
 
         [Test]

@@ -4,8 +4,11 @@ Put as many dice next to each other as the number they show: two 2s, three 3s, a
 
 But new dice keep rising from the floor, faster and faster. When the board is full, the game is over.
 
-• Easy to learn, and tricky to master: think about which side comes up next
+• Easy to learn with a playable introduction, and tricky to master
 • Play alone and beat your best score
+• Daily game: everyone starts with the same dice and has one try
+• 24 puzzles without time pressure
+• Play against the computer in three difficulties
 • Up to four players on the same Wi-Fi, each on their own phone
 • Versus: the highest score after three minutes wins
 • Co-op: keep the board clear together

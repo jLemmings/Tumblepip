@@ -6,6 +6,8 @@ import struct
 import sys
 from pathlib import Path
 
+# Google shows its images in languages that have none of their own.
+DEFAULT = "en-US"
 problems = []
 
 
@@ -25,7 +27,7 @@ def check(ok, message):
 
 
 languages = [d for d in Path("docs/store/listing").iterdir() if d.is_dir()]
-check(languages, "there is no listing")
+check(Path("docs/store/listing", DEFAULT).is_dir(), f"there is no listing in {DEFAULT}")
 for folder in languages:
     for name, limit in ("title", 30), ("short-description", 80), ("full-description", 4000):
         file = folder / f"{name}.txt"
@@ -35,7 +37,7 @@ for folder in languages:
     for name, size, alpha in ("icon", (512, 512), True), ("feature-graphic", (1024, 500), False):
         file = folder / f"{name}.png"
         if not file.exists():
-            problems.append(f"{file} is missing")
+            check(folder.name != DEFAULT, f"{file} is missing")
             continue
         width, height, has_alpha, length = png(file)
         check((width, height) == size, f"{file} is {width} x {height} instead of {size[0]} x {size[1]}")
@@ -44,7 +46,8 @@ for folder in languages:
 
     for name, fewest, minimum in ("phone", 2, 320), ("tablet-7", 0, 320), ("tablet-10", 0, 1080):
         shots = sorted((folder / name).glob("*.png"))
-        check(fewest <= len(shots) <= 8, f"{folder / name} has {len(shots)} screenshots")
+        optional = not shots and folder.name != DEFAULT
+        check(optional or fewest <= len(shots) <= 8, f"{folder / name} has {len(shots)} screenshots")
         for file in shots:
             width, height, has_alpha, length = png(file)
             short, long = sorted((width, height))

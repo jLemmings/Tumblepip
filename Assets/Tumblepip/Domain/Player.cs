@@ -20,6 +20,9 @@ namespace Tumblepip.Domain
         public int Score { get; internal set; }
         public int BestChain { get; internal set; }
 
+        /// <summary>Steps, rolls and pushes that worked.</summary>
+        public int Moves { get; internal set; }
+
         /// <summary>The way the player faces and last moved.</summary>
         public Direction Heading { get; internal set; } = Direction.South;
 
@@ -31,6 +34,7 @@ namespace Tumblepip.Domain
             w.Write((ushort)BusyTicks);
             w.Write(Score);
             w.Write((ushort)BestChain);
+            w.Write(Moves);
             w.Write((byte)Heading);
         }
 
@@ -40,6 +44,7 @@ namespace Tumblepip.Domain
                 BusyTicks = r.ReadUInt16(),
                 Score = r.ReadInt32(),
                 BestChain = r.ReadUInt16(),
+                Moves = r.ReadInt32(),
                 Heading = (Direction)r.ReadByte(),
             };
     }

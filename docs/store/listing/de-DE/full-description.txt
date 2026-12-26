@@ -1,0 +1,17 @@
+Pip lebt oben auf den Würfeln. Lauf in eine beliebige Richtung, und der Würfel unter dir rollt mit und zeigt oben eine neue Zahl.
+
+Bringe so viele Würfel nebeneinander, wie ihre Zahl zeigt: zwei 2er, drei 3er, bis hin zu sechs 6ern. Sie leuchten auf und versinken im Feld. Rolle währenddessen einen weiteren Würfel mit derselben Zahl an sie heran, und du startest eine Kette. Jedes Glied zählt mehr als das letzte.
+
+Doch aus dem Boden kommen immer neue Würfel, und immer schneller. Ist das Feld voll, ist das Spiel vorbei.
+
+• Leicht zu lernen mit einer spielbaren Einführung, aber schwer zu meistern
+• Spiele allein und schlage deinen Rekord
+• Tagesspiel: Alle starten mit den gleichen Würfeln und haben einen Versuch
+• 24 Rätsel ohne Zeitdruck
+• Spiele gegen den Computer in drei Schwierigkeiten
+• Bis zu vier Personen im selben WLAN, jede am eigenen Handy
+• Versus: Wer nach drei Minuten die meisten Punkte hat, gewinnt
+• Koop: Haltet das Feld gemeinsam frei
+• Wische irgendwo auf dem Bildschirm oder nutze die Pfeiltasten
+• Keine Werbung, keine Käufe und kein Konto
+• Funktioniert offline

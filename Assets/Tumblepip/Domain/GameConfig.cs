@@ -9,6 +9,12 @@ namespace Tumblepip.Domain
 
         /// <summary>The highest score when the time is up wins.</summary>
         Versus,
+
+        /// <summary>
+        /// Time only passes while a player moves, so there is no hurry. With
+        /// <see cref="GameConfig.MaxMoves"/>, all dice must go in that many moves.
+        /// </summary>
+        Puzzle,
     }
 
     /// <summary>Durations are in ticks.</summary>
@@ -33,6 +39,9 @@ namespace Tumblepip.Domain
         /// <summary>Length of a versus game.</summary>
         public int VersusTicks = 180 * TicksPerSecond;
 
+        /// <summary>For puzzles. 0 for a board to try things out, which never ends.</summary>
+        public int MaxMoves;
+
         internal void Write(BinaryWriter w)
         {
             w.Write((byte)Mode);
@@ -45,6 +54,7 @@ namespace Tumblepip.Domain
             w.Write((ushort)SpawnTicks);
             w.Write((ushort)LevelTicks);
             w.Write((ushort)VersusTicks);
+            w.Write((ushort)MaxMoves);
         }
 
         internal static GameConfig Read(BinaryReader r) => new GameConfig
@@ -59,6 +69,7 @@ namespace Tumblepip.Domain
             SpawnTicks = r.ReadUInt16(),
             LevelTicks = r.ReadUInt16(),
             VersusTicks = r.ReadUInt16(),
+            MaxMoves = r.ReadUInt16(),
         };
     }
 }

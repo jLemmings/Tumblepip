@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using Tumblepip.Domain;
 using Tumblepip.Net;
 
@@ -10,6 +11,9 @@ namespace Tumblepip.Session
     public sealed class HostSession : LocalSession
     {
         private static readonly List<DiceMatched> NoMatches = new List<DiceMatched>();
+
+        /// <summary>How long someone who lost the connection keeps their place.</summary>
+        private const float KeepSeconds = 30;
 
         private readonly LanHost _host;
         private readonly string _name;
@@ -34,8 +38,25 @@ namespace Tumblepip.Session
             if (Phase == SessionPhase.Lobby) SendLobby();
         }
 
+        /// <summary>Lets the computer play along.</summary>
+        public void AddBot(BotLevel level)
+        {
+            if (Phase != SessionPhase.Lobby || _seats.Count >= Game.MaxPlayers) return;
+            SetBot(FreeId(), level);
+            RosterChanged();
+        }
+
+        /// <param name="level">Null removes it.</param>
+        public void ChangeBot(int id, BotLevel? level)
+        {
+            if (Phase != SessionPhase.Lobby || !Bots.ContainsKey(id)) return;
+            SetBot(id, level);
+            RosterChanged();
+        }
+
         public override void StartGame(uint seed, GameConfig config = null)
         {
+            ForgetAway();
             if (!CanStart) return;
             base.StartGame(seed, config);
             _host.Advertise(null);
@@ -45,6 +66,7 @@ namespace Tumblepip.Session
         public void BackToLobby()
         {
             Phase = SessionPhase.Lobby;
+            ForgetAway();
             RosterChanged();
         }
 
@@ -60,8 +82,16 @@ namespace Tumblepip.Session
             while (_host.TryAccept(out var connection)) _guests.Add(new Guest(connection));
             foreach (var guest in _guests.ToList())
             {
+                if (guest.Link == null)
+                {
+                    // A long frame, for example after a pause, isn't their fault.
+                    guest.Away += Math.Min(seconds, 0.25f);
+                    if (guest.Away > KeepSeconds) Remove(guest);
+                    continue;
+                }
                 guest.Link.Update(seconds, (type, r) => Read(guest, type, r));
-                if (guest.Link.IsLost || guest.IsRefused) Remove(guest);
+                if (guest.IsGone) Remove(guest);
+                else if (guest.Link.IsLost) Lost(guest);
             }
             base.Update(seconds);
         }
@@ -71,8 +101,8 @@ namespace Tumblepip.Session
             if (Phase == SessionPhase.Closed) return;
             foreach (var guest in _guests)
             {
-                guest.Link.Send(Messages.Refused(CloseReason.HostLeft));
-                guest.Link.Dispose();
+                guest.Link?.Send(Messages.Refused(CloseReason.HostLeft));
+                guest.Link?.Dispose();
             }
             _guests.Clear();
             _host.Dispose();
@@ -87,13 +117,22 @@ namespace Tumblepip.Session
             {
                 case MessageType.Hello when guest.Id == null:
                     // Read the version first: the rest may differ between versions.
-                    if (r.ReadByte() != Lan.Version) Refuse(guest, CloseReason.DifferentVersion);
+                    if (r.ReadByte() != Lan.Version)
+                    {
+                        Refuse(guest, CloseReason.DifferentVersion);
+                        break;
+                    }
+                    var name = PlayerName.Clean(r.ReadString());
+                    var token = r.ReadUInt64();
+                    var known = token == 0 ? null : _guests.Find(g => g.Id != null && g.Token == token);
+                    if (known != null) Return(known, guest);
                     else if (Phase != SessionPhase.Lobby) Refuse(guest, CloseReason.AlreadyPlaying);
                     else if (_seats.Count >= Game.MaxPlayers) Refuse(guest, CloseReason.GameFull);
                     else
                     {
-                        guest.Name = PlayerName.Clean(r.ReadString());
-                        guest.Id = Enumerable.Range(1, Game.MaxPlayers - 1).First(id => _seats.All(s => s.Id != id));
+                        guest.Name = name;
+                        guest.Token = NewToken();
+                        guest.Id = FreeId();
                         RosterChanged();
                     }
                     break;
@@ -104,18 +143,65 @@ namespace Tumblepip.Session
                 case MessageType.Release when guest.Id != null:
                     Release(guest.Id.Value);
                     break;
+                case MessageType.Leave:
+                    guest.IsGone = true;
+                    break;
             }
         }
 
         private static void Refuse(Guest guest, CloseReason reason)
         {
             guest.Link.Send(Messages.Refused(reason));
-            guest.IsRefused = true;
+            guest.IsGone = true;
+        }
+
+        private int FreeId() => Enumerable.Range(1, Game.MaxPlayers - 1).First(id => _seats.All(s => s.Id != id));
+
+        /// <summary>Unpredictable, so that nobody can take another player's place.</summary>
+        private static ulong NewToken()
+        {
+            var bytes = new byte[8];
+            using var random = RandomNumberGenerator.Create();
+            random.GetBytes(bytes);
+            return Math.Max(1, BitConverter.ToUInt64(bytes, 0));
+        }
+
+        /// <summary>During a game, the player stands still and may come back.</summary>
+        private void Lost(Guest guest)
+        {
+            if (guest.Id == null || Phase == SessionPhase.Lobby)
+            {
+                Remove(guest);
+                return;
+            }
+            guest.Link.Dispose();
+            guest.Link = null;
+            guest.Away = 0;
+            Release(guest.Id.Value);
+            RosterChanged();
+        }
+
+        /// <summary>
+        /// Moves a new connection to the place it belongs to. That may still
+        /// have its old one: we can notice a lost connection later than they do.
+        /// </summary>
+        private void Return(Guest place, Guest connected)
+        {
+            place.Link?.Dispose();
+            place.Link = connected.Link;
+            _guests.Remove(connected);
+            RosterChanged();
+            if (Phase != SessionPhase.Lobby) place.Link.Send(Messages.State(Game, IsPaused, _seats, NoMatches));
+        }
+
+        private void ForgetAway()
+        {
+            foreach (var guest in _guests.Where(g => g.Link == null).ToList()) Remove(guest);
         }
 
         private void Remove(Guest guest)
         {
-            guest.Link.Dispose();
+            guest.Link?.Dispose();
             _guests.Remove(guest);
             if (guest.Id == null) return;
             if (Phase == SessionPhase.Playing) Game.RemovePlayer(guest.Id.Value);
@@ -124,7 +210,8 @@ namespace Tumblepip.Session
 
         private void RosterChanged()
         {
-            _seats = _guests.Where(g => g.Id != null).Select(g => new Seat(g.Id.Value, g.Name))
+            _seats = _guests.Where(g => g.Id != null).Select(g => new Seat(g.Id.Value, g.Name, g.Link == null))
+                .Concat(Bots.Keys.Select(id => new Seat(id, BotName(id))))
                 .Prepend(new Seat(0, _name)).OrderBy(s => s.Id).ToList();
             if (Phase != SessionPhase.Lobby) return;
             _host.Advertise(_seats.Count < Game.MaxPlayers ? new Advert(_name, _seats.Count) : null);
@@ -134,25 +221,30 @@ namespace Tumblepip.Session
         private void SendLobby()
         {
             foreach (var guest in _guests.Where(g => g.Id != null))
-                guest.Link.Send(Messages.Lobby(guest.Id.Value, Mode, _seats));
+                guest.Link?.Send(Messages.Lobby(guest.Id.Value, guest.Token, Mode, _seats));
         }
 
         private void Broadcast(List<DiceMatched> matches)
         {
             var state = Messages.State(Game, IsPaused, _seats, matches);
-            foreach (var guest in _guests.Where(g => g.Id != null)) guest.Link.Send(state);
+            foreach (var guest in _guests.Where(g => g.Id != null)) guest.Link?.Send(state);
         }
 
         private sealed class Guest
         {
             public Guest(Connection connection) => Link = new Link(connection);
 
-            public Link Link { get; }
+            /// <summary>Null while the connection is lost.</summary>
+            public Link Link;
+            public float Away;
+            public ulong Token;
 
             /// <summary>Null until they said hello.</summary>
             public int? Id;
             public string Name;
-            public bool IsRefused;
+
+            /// <summary>Left or was refused.</summary>
+            public bool IsGone;
         }
     }
 }

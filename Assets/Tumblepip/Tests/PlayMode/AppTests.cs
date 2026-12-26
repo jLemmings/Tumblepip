@@ -7,6 +7,7 @@ using Tumblepip.Device;
 using Tumblepip.Domain;
 using Tumblepip.Net;
 using Tumblepip.Session;
+using Tumblepip.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -30,7 +31,9 @@ namespace Tumblepip.Tests
         {
             _saved = new SavedData("test_");
             _saved.Clear();
+            _saved.KnowsRules = true;
             App.SavedOverride = _saved;
+            App.LanguageOverride = "en";
             yield return Launch();
         }
 
@@ -39,6 +42,7 @@ namespace Tumblepip.Tests
         {
             _saved.Clear();
             App.SavedOverride = null;
+            App.LanguageOverride = null;
             Time.timeScale = 1;
             yield return null;
         }
@@ -135,13 +139,82 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator EveryPageOpensAndCloses()
         {
-            foreach (var page in new[] { "how", "settings", "together" })
+            foreach (var page in new[] { "how", "settings", "together", "daily", "puzzles", "computer" })
             {
                 Click(page);
                 yield return Until(() => Has("back"), page);
                 yield return null;
                 Click("back");
                 yield return Until(() => Has("play"), "the start screen");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GermanIsCompleteAndFits()
+        {
+            App.LanguageOverride = "de-CH";
+            _saved.RecordSolo(12345, 12);
+            yield return Launch();
+            yield return CheckGerman("start");
+            foreach (var page in new[] { "how", "settings", "daily", "puzzles", "computer", "together" })
+            {
+                Click(page);
+                yield return CheckGerman(page);
+                if (page == "together") break;
+                Click("back");
+            }
+            Click("host");
+            yield return Until(() => Has("add-bot"), "the lobby");
+            Click("add-bot");
+            yield return Until(() => Has("bot-level"), "the bot");
+            yield return CheckGerman("lobby");
+            Click("leave");
+            Click("back");
+            Click("how");
+            Click("practise");
+            yield return CheckGerman("introduction");
+            _app.LeaveSession("");
+            Click("puzzles");
+            Click("puzzle-1");
+            yield return Until(() => Has("pause"), "the puzzle");
+            Click("pause");
+            yield return Until(() => Has("retry"), "the pause menu");
+            yield return CheckGerman("puzzle");
+            _app.LeaveSession("");
+            Click("back");
+            Click("play");
+            yield return Until(() => Has("pause"), "the game");
+            Click("pause");
+            yield return Until(() => Has("resume"), "the pause menu");
+            yield return CheckGerman("pause");
+            Click("resume");
+            var session = _app.Session;
+            for (var i = 0; i < 100000 && session.Phase == SessionPhase.Playing; i++) session.Update(0.1f);
+            yield return Until(() => Has("again"), "the result");
+            yield return CheckGerman("result");
+        }
+
+        private static bool IsShown(VisualElement element)
+        {
+            for (; element != null; element = element.parent)
+                if (element.resolvedStyle.display == DisplayStyle.None) return false;
+            return true;
+        }
+
+        private IEnumerator CheckGerman(string page)
+        {
+            yield return null;
+            yield return null;
+            foreach (var text in Root.Query<TextElement>().ToList())
+            {
+                // Does.Not.Contain would also find "ss", which German treats as equal.
+                Assert.That(text.text.IndexOf('ß'), Is.EqualTo(-1), text.text);
+                if (Words.German.TryGetValue(text.text, out var german))
+                    Assert.That(german, Is.EqualTo(text.text), $"English on {page}");
+                if (!(text is Button) || !IsShown(text)) continue;
+                var width = text.MeasureTextSize(text.text, 0, VisualElement.MeasureMode.Undefined, 0,
+                    VisualElement.MeasureMode.Undefined).x;
+                Assert.That(width, Is.LessThanOrEqualTo(text.contentRect.width + 0.5f), $"{text.text} on {page}");
             }
         }
 
@@ -174,6 +247,105 @@ namespace Tumblepip.Tests
             Click("play");
             yield return Until(() => Has("arrows"), "the game");
             Assert.That(Root.Q("arrows").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+        }
+
+        [UnityTest]
+        public IEnumerator BeginnersStartWithTheIntroduction()
+        {
+            _saved.KnowsRules = false;
+            Click("play");
+            yield return Until(() => Has("skip"), "the introduction");
+            var session = (TutorialSession)_app.Session;
+            while (session.Phase == SessionPhase.Playing)
+            {
+                var lesson = session.Lesson;
+                foreach (var direction in new[] { Direction.East, Direction.North, Direction.West })
+                {
+                    var pip = session.Game.Players[0];
+                    var moves = pip.Moves;
+                    _app.Press(direction);
+                    _app.Release();
+                    yield return Until(() => pip.Moves > moves && session.Game.IsWaiting, "moving");
+                    if (session.IsReached) break;
+                }
+                yield return Until(() => session.IsReached, $"lesson {lesson + 1}");
+                yield return Until(() => session.Lesson > lesson || session.Phase == SessionPhase.Over, "the next lesson");
+            }
+            yield return null;
+            Click("finish");
+            yield return Until(() => Has("pause"), "the game");
+            Assert.That(_app.Kind, Is.EqualTo(PlayKind.Solo));
+            Assert.That(_saved.KnowsRules, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ASoloGameContinuesAfterARestart()
+        {
+            Assert.That(Has("continue"), Is.False);
+            Click("play");
+            yield return Until(() => Has("pause") && _app.Session.Game.Tick > 20, "the game");
+            Click("pause");
+            yield return Until(() => Has("quit"), "the pause menu");
+            var saved = SavedGame.Write(_app.Session.Game);
+            Click("quit");
+            yield return Launch();
+            Click("continue");
+            yield return Until(() => Has("resume"), "the game, paused");
+            Assert.That(SavedGame.Write(_app.Session.Game), Is.EqualTo(saved));
+        }
+
+        [UnityTest]
+        public IEnumerator TheDailyGameHasOneTry()
+        {
+            Click("daily");
+            Click("start");
+            yield return Until(() => Has("pause") && _app.Session.Game.Tick > 5, "the game");
+            _app.LeaveSession("");
+            Assert.That(_saved.DailyGameOf(App.Today).Tick, Is.GreaterThan(5));
+            Click("start");
+            yield return Until(() => Has("resume"), "continuing");
+            Click("resume");
+            var session = _app.Session;
+            for (var i = 0; i < 100000 && session.Phase == SessionPhase.Playing; i++) session.Update(0.1f);
+            yield return Until(() => Has("share"), "the result");
+            GUIUtility.systemCopyBuffer = "";
+            Click("share");
+            Assert.That(GUIUtility.systemCopyBuffer, Does.Contain(App.DateOf(App.Today)));
+            Click("quit");
+            yield return Until(() => Has("back"), "the page");
+            Assert.That(Has("share"), Is.True);
+            Assert.That(Has("start"), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ASolvedPuzzleIsRemembered()
+        {
+            Click("puzzles");
+            Click("puzzle-1");
+            yield return Until(() => Has("pause"), "the puzzle");
+            foreach (var letter in Puzzle.All[0].Solution)
+            {
+                yield return Until(() => _app.Session.Game.IsWaiting, "waiting");
+                _app.Press(Directions.All["NESW".IndexOf(letter)]);
+                _app.Release();
+                yield return Until(() => !_app.Session.Game.IsWaiting, "moving");
+            }
+            yield return Until(() => Has("next"), "the result");
+            Assert.That(_saved.SolvedPuzzles, Is.EquivalentTo(new[] { 0 }));
+            Click("next");
+            yield return Until(() => _app.PuzzleIndex == 1 && Has("pause") && !Has("next"), "the next puzzle");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayingAgainstTheComputer()
+        {
+            Click("computer");
+            Click("opponents-2");
+            Click("level-3");
+            Click("start");
+            yield return Until(() => Has("pause"), "the game");
+            Assert.That(_app.Session.Seats.Count, Is.EqualTo(3));
+            yield return Until(() => _app.Session.Game.PlayerById(2).Moves > 3, "the computer moving");
         }
 
         [UnityTest]

@@ -25,6 +25,12 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .primary { background-color: rgb(255, 233, 184); color: rgb(18, 19, 26); }
 .quiet { background-color: rgba(0, 0, 0, 0); color: rgb(163, 163, 178); font-size: 16px; }
 .round { width: 48px; height: 48px; border-radius: 24px; padding: 0; margin: 0; font-size: 16px; }
+.small { height: 40px; font-size: 16px; padding: 0 14px; border-radius: 12px; margin: 0; }
+.left { margin-right: 10px; }
+.tiles { flex-direction: row; flex-wrap: wrap; }
+.tile { width: 56px; margin: 0 8px 8px 0; padding: 0; }
+.lesson { margin-bottom: 0; }
+.lesson > .row { margin-top: 10px; }
 .choice { margin-right: 6px; }
 .choice:disabled { opacity: 1; }
 .chosen { background-color: rgb(53, 121, 198); }
@@ -62,7 +68,10 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .landscape .pad-area { position: absolute; right: 24px; bottom: 16px; }
 .landscape .hud { position: absolute; right: 24px; top: 12px; width: 196px; }
 .landscape .rivals { position: absolute; left: 20px; top: 12px; }
-.landscape .home-title { margin-top: 0; }
+.landscape .home { justify-content: center; }
+.landscape .home-title, .landscape .menu { width: 50%; margin: 0; align-self: flex-end; }
+.landscape .home-stage { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 48%; }
+.landscape .best { display: none; }
 
 .popup { position: absolute; font-size: 26px; -unity-font-style: bold; translate: -50% -50%; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 19, 26); transition-property: translate, opacity; transition-duration: 1s; }
 .popup-gone { translate: -50% -220%; opacity: 0; }

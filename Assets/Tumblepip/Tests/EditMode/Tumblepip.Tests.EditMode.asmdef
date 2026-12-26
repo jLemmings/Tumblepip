@@ -1,7 +1,7 @@
 {
     "name": "Tumblepip.Tests.EditMode",
     "rootNamespace": "Tumblepip.Tests",
-    "references": ["Tumblepip.Domain", "Tumblepip.Net", "Tumblepip.Session", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["Tumblepip.Domain", "Tumblepip.Net", "Tumblepip.Session", "Tumblepip.Game", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],

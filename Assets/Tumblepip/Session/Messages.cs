@@ -12,6 +12,7 @@ namespace Tumblepip.Session
         Hello,
         Press,
         Release,
+        Leave,
 
         // From the host
         Refused,
@@ -28,10 +29,14 @@ namespace Tumblepip.Session
         public static readonly byte[] Ping = Build(MessageType.Ping, w => { });
         public static readonly byte[] Release = Build(MessageType.Release, w => { });
 
-        public static byte[] Hello(string name) => Build(MessageType.Hello, w =>
+        public static readonly byte[] Leave = Build(MessageType.Leave, w => { });
+
+        /// <param name="token">From the lobby message, to get one's place back. 0 for someone new.</param>
+        public static byte[] Hello(string name, ulong token) => Build(MessageType.Hello, w =>
         {
             w.Write(Lan.Version);
             w.Write(name);
+            w.Write(token);
         });
 
         public static byte[] Press(Direction d) => Build(MessageType.Press, w => w.Write((byte)d));
@@ -39,10 +44,11 @@ namespace Tumblepip.Session
         public static byte[] Refused(CloseReason reason) =>
             Build(MessageType.Refused, w => w.Write((byte)reason));
 
-        public static byte[] Lobby(int yourId, GameMode mode, IReadOnlyList<Seat> seats) =>
+        public static byte[] Lobby(int yourId, ulong token, GameMode mode, IReadOnlyList<Seat> seats) =>
             Build(MessageType.Lobby, w =>
             {
                 w.Write((byte)yourId);
+                w.Write(token);
                 w.Write((byte)mode);
                 WriteSeats(w, seats);
             });
@@ -84,7 +90,7 @@ namespace Tumblepip.Session
         {
             var seats = new List<Seat>();
             for (var n = r.ReadByte(); n > 0; n--)
-                seats.Add(new Seat(r.ReadByte(), PlayerName.Clean(r.ReadString())));
+                seats.Add(new Seat(r.ReadByte(), PlayerName.Clean(r.ReadString()), r.ReadBoolean()));
             return seats;
         }
 
@@ -110,6 +116,7 @@ namespace Tumblepip.Session
             {
                 w.Write((byte)seat.Id);
                 w.Write(seat.Name);
+                w.Write(seat.IsAway);
             }
         }
 

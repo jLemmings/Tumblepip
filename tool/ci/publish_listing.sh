@@ -12,8 +12,9 @@ cd "$(dirname "$0")/../../docs/store/listing"
 replace_images() {
   local url="$app/edits/$edit/listings/$1/$2" file
   shift 2
-  # Without files, whatever is on Google Play stays.
-  [ $# -gt 0 ] || return 0
+  # Without files, whatever is on Google Play stays. A language that never had
+  # any shows the images of the default language.
+  [ -e "${1:-}" ] || return 0
   call --request DELETE "$host/$url" > /dev/null
   # Google shows them in the order they arrive.
   for file in "$@"; do

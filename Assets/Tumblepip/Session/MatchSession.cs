@@ -28,14 +28,18 @@ namespace Tumblepip.Session
 
     public readonly struct Seat
     {
-        public Seat(int id, string name)
+        public Seat(int id, string name, bool isAway = false)
         {
             Id = id;
             Name = name;
+            IsAway = isAway;
         }
 
         public int Id { get; }
         public string Name { get; }
+
+        /// <summary>Lost the connection and may still come back.</summary>
+        public bool IsAway { get; }
     }
 
     /// <summary>
@@ -49,6 +53,9 @@ namespace Tumblepip.Session
         public SessionPhase Phase { get; protected set; }
         public CloseReason ClosedBecause { get; protected set; }
         public bool IsPaused { get; protected set; }
+
+        /// <summary>The connection to the host is gone and we are trying to get it back.</summary>
+        public bool IsReconnecting { get; protected set; }
         public GameMode Mode { get; protected set; }
         public int LocalPlayerId { get; protected set; }
         public abstract IReadOnlyList<Seat> Seats { get; }
