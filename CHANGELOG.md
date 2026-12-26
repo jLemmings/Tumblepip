@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/jLemmings/Tumblepip/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* add daily game, puzzles and computer opponents ([8f77cb0](https://github.com/jLemmings/Tumblepip/commit/8f77cb033b8244a00fbe9e89e01c6bafcfab710c))
+
 ## 0.1.0 (2026-12-25)
 
 
