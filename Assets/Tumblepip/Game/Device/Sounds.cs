@@ -32,6 +32,8 @@ namespace Tumblepip.Device
 
         /// <summary>Higher for longer chains.</summary>
         public void Match(int chain) => Play(_match, Mathf.Pow(2, Mathf.Min(chain - 1, 12) / 12f), 1);
+        /// <param name="halfTones">Above the lowest note.</param>
+        public void Note(int halfTones) => Play(_match, Mathf.Pow(2, halfTones / 12f), 0.8f);
         public void Over() => Play(_over, 1, 1);
 
         private static float Bell(float t, float pitch) => t < 0

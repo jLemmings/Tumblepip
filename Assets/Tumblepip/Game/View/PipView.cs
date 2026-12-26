@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace Tumblepip.View
 {
-    /// <summary>Pip, the little creature that runs on top of the dice.</summary>
+    /// <summary>Pip, the little creature that runs on top of the dice: a seed with two leaves.</summary>
     public sealed class PipView : MonoBehaviour
     {
         private Transform _body;
         private Transform _leftFoot;
         private Transform _rightFoot;
-        private Transform _antenna;
+        private Transform _leaves;
         private float _facing = 180;
         private float _blinkIn = 2;
         private Transform[] _eyes;
@@ -43,7 +43,7 @@ namespace Tumblepip.View
             var hop = moving ? Mathf.Sin(stride * Mathf.PI) * 0.05f : 0;
             _body.localPosition = new Vector3(0, 0.33f + hop, 0);
             _body.localScale = new Vector3(0.46f - breath, 0.5f + breath + hop, 0.42f - breath);
-            _antenna.localRotation = Quaternion.Euler(moving ? -22 : Mathf.Sin(Time.time * 2) * 6, 0, 0);
+            _leaves.localRotation = Quaternion.Euler(moving ? -22 : Mathf.Sin(Time.time * 2) * 6, 0, 0);
 
             _blinkIn -= Time.deltaTime;
             if (_blinkIn < -0.12f) _blinkIn = Random.Range(1.5f, 4f);
@@ -53,7 +53,7 @@ namespace Tumblepip.View
 
         private void Build(Color color, bool isLocal)
         {
-            var dark = new Color(0.1f, 0.09f, 0.14f);
+            var dark = Palette.Ink;
             _body = Part(PrimitiveType.Sphere, transform, color, Vector3.zero, Vector3.one);
             _leftFoot = Part(PrimitiveType.Sphere, transform, color * 0.7f, Vector3.zero, new Vector3(0.15f, 0.1f, 0.21f));
             _rightFoot = Part(PrimitiveType.Sphere, transform, color * 0.7f, Vector3.zero, new Vector3(0.15f, 0.1f, 0.21f));
@@ -62,14 +62,18 @@ namespace Tumblepip.View
                 Part(PrimitiveType.Sphere, transform, dark, new Vector3(-0.09f, 0.39f, 0.185f), Vector3.one),
                 Part(PrimitiveType.Sphere, transform, dark, new Vector3(0.09f, 0.39f, 0.185f), Vector3.one),
             };
-            _antenna = new GameObject("Antenna").transform;
-            _antenna.SetParent(transform, false);
-            _antenna.localPosition = new Vector3(0, 0.55f, 0);
-            Part(PrimitiveType.Cylinder, _antenna, color * 0.7f, new Vector3(0, 0.08f, 0), new Vector3(0.03f, 0.09f, 0.03f));
-            var ball = Part(PrimitiveType.Sphere, _antenna, isLocal ? Color.white : color, new Vector3(0, 0.2f, 0),
-                Vector3.one * (isLocal ? 0.14f : 0.1f));
-            // Your own Pip glows, so you find it among four.
-            if (isLocal) Paint.Glow(ball.GetComponent<Renderer>(), Color.white, Color.white);
+            _leaves = new GameObject("Leaves").transform;
+            _leaves.SetParent(transform, false);
+            _leaves.localPosition = new Vector3(0, 0.55f, 0);
+            foreach (var side in new[] { -1, 1 })
+            {
+                var leaf = Part(PrimitiveType.Sphere, _leaves, side < 0 ? Palette.Leaf : Palette.LeafShade,
+                    new Vector3(side * 0.1f, 0.1f, 0), new Vector3(0.13f, 0.27f, 0.06f));
+                leaf.localRotation = Quaternion.Euler(0, 0, side * -52);
+                Part(PrimitiveType.Sphere, transform, Palette.Cheek, new Vector3(side * 0.15f, 0.3f, 0.155f), new Vector3(0.07f, 0.045f, 0.04f));
+            }
+            // Your own Pip has a flower, so you find it among four.
+            if (isLocal) Part(PrimitiveType.Sphere, _leaves, Palette.Face(3), new Vector3(0, 0.09f, 0), Vector3.one * 0.12f);
         }
 
         private static Transform Part(PrimitiveType type, Transform parent, Color color, Vector3 position, Vector3 scale)

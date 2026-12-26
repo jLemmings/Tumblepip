@@ -48,16 +48,39 @@ namespace Tumblepip.Device
         public int BestScore => PlayerPrefs.GetInt(_prefix + "best_score", 0);
         public int BestChain => PlayerPrefs.GetInt(_prefix + "best_chain", 0);
 
-        /// <summary>Returns whether the score is a new record.</summary>
-        public bool RecordSolo(int score, int chain)
+        public int BestScoreOf(GameMode mode) => PlayerPrefs.GetInt(BestKey(mode), 0);
+
+        /// <summary>Returns whether the score is a new record for this mode.</summary>
+        public bool RecordSolo(int score, int chain, GameMode mode = GameMode.Endless)
         {
-            var isRecord = score > BestScore;
+            var isRecord = score > BestScoreOf(mode);
             Set(() =>
             {
-                PlayerPrefs.SetInt(_prefix + "best_score", Mathf.Max(score, BestScore));
+                PlayerPrefs.SetInt(BestKey(mode), Mathf.Max(score, BestScoreOf(mode)));
                 PlayerPrefs.SetInt(_prefix + "best_chain", Mathf.Max(chain, BestChain));
             });
             return isRecord;
+        }
+
+        private string BestKey(GameMode mode) => _prefix + mode switch
+        {
+            GameMode.Countdown => "best_countdown",
+            GameMode.Orders => "best_orders",
+            _ => "best_score",
+        };
+
+        /// <summary>The next blueprint to solve, from 1.</summary>
+        public int BlueprintLevel
+        {
+            get => Mathf.Max(1, PlayerPrefs.GetInt(_prefix + "blueprint_level", 1));
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "blueprint_level", value));
+        }
+
+        /// <summary>How many blueprints were solved in the shortest way.</summary>
+        public int BlueprintStars
+        {
+            get => PlayerPrefs.GetInt(_prefix + "blueprint_stars", 0);
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "blueprint_stars", value));
         }
 
         /// <summary>Whether the introduction was played or skipped, or isn't needed.</summary>
@@ -118,6 +141,13 @@ namespace Tumblepip.Device
             set => Set(() => PlayerPrefs.SetInt(_prefix + "opponents", value));
         }
 
+        /// <summary>Versus or Territory.</summary>
+        public GameMode OpponentMode
+        {
+            get => PlayerPrefs.GetInt(_prefix + "opponent_mode", 0) == 1 ? GameMode.Territory : GameMode.Versus;
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "opponent_mode", value == GameMode.Territory ? 1 : 0));
+        }
+
         public BotLevel OpponentLevel
         {
             get => (BotLevel)Mathf.Clamp(PlayerPrefs.GetInt(_prefix + "opponent_level", 0), 0, (int)BotLevel.Hard);
@@ -130,6 +160,7 @@ namespace Tumblepip.Device
             {
                 "name", "sound", "vibration", "buttons", "best_score", "best_chain", "knows_rules", "solo_game",
                 "daily_day", "daily_game", "daily_score", "daily_chain", "puzzles", "opponents", "opponent_level",
+                "opponent_mode", "best_countdown", "best_orders", "blueprint_level", "blueprint_stars",
             })
                 PlayerPrefs.DeleteKey(_prefix + key);
         }

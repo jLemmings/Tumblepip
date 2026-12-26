@@ -15,12 +15,27 @@ namespace Tumblepip.Domain
         /// <see cref="GameConfig.MaxMoves"/>, all dice must go in that many moves.
         /// </summary>
         Puzzle,
+
+        /// <summary>Sinking dice colour their cells. Whoever has the most cells when the time is up wins.</summary>
+        Territory,
+
+        /// <summary>The clock runs down, and every match adds time.</summary>
+        Countdown,
+
+        /// <summary>Sink the dice that are asked for, or extra ones arrive. Alone or together.</summary>
+        Orders,
+
+        /// <summary>Roll dice onto marked cells with the right number up. Without matches or hurry.</summary>
+        Blueprint,
     }
 
     /// <summary>Durations are in ticks.</summary>
     public sealed class GameConfig
     {
         public const int TicksPerSecond = 30;
+
+        /// <summary>What the clock starts with and can't exceed in <see cref="GameMode.Countdown"/>.</summary>
+        public const int CountdownTicks = 60 * TicksPerSecond;
 
         public GameMode Mode = GameMode.Endless;
         public int Width = 7;
@@ -36,11 +51,22 @@ namespace Tumblepip.Domain
         /// <summary>Endless games speed up this often.</summary>
         public int LevelTicks = 30 * TicksPerSecond;
 
-        /// <summary>Length of a versus game.</summary>
+        /// <summary>Length of a game against others.</summary>
         public int VersusTicks = 180 * TicksPerSecond;
 
         /// <summary>For puzzles. 0 for a board to try things out, which never ends.</summary>
         public int MaxMoves;
+
+        public static GameConfig For(GameMode mode) => mode == GameMode.Countdown
+            // More dice, because there is no time to go looking for them.
+            ? new GameConfig { Mode = mode, InitialDice = 26, SpawnTicks = 100 }
+            : new GameConfig { Mode = mode };
+
+        /// <summary>Players compete for a fixed time.</summary>
+        public bool IsVersus => Mode == GameMode.Versus || Mode == GameMode.Territory;
+
+        /// <summary>Time only passes while someone moves.</summary>
+        public bool IsCalm => Mode == GameMode.Puzzle || Mode == GameMode.Blueprint;
 
         internal void Write(BinaryWriter w)
         {

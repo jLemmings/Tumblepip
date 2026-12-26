@@ -51,7 +51,10 @@ namespace Tumblepip.UI
         private static void AddClasses(VisualElement element, string classes)
         {
             foreach (var name in classes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
                 element.AddToClassList(name);
+                if (name == "button" || name == "card" || name == "dialog" || name == "sheet" || name == "arrow") Paper.Make(element);
+            }
         }
     }
 }

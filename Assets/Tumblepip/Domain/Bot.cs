@@ -12,7 +12,7 @@ namespace Tumblepip.Domain
 
     /// <summary>
     /// A player that the computer moves. It tries all ways to go for a few
-    /// moves and follows the one that gives the most points per move.
+    /// moves and follows the one that gives the most points or cells per move.
     /// </summary>
     /// <remarks>
     /// It looks at the board as it is now and ignores what others may do, which
@@ -30,6 +30,7 @@ namespace Tumblepip.Domain
         private int _expectedCell = -1;
 
         // The board while planning.
+        private Game _game;
         private int _width;
         private int _height;
         private int _ticksPerMove;
@@ -89,6 +90,7 @@ namespace Tumblepip.Domain
         private void Plan(Game game, Player me)
         {
             _plan.Clear();
+            _game = game;
             _width = game.Config.Width;
             _height = game.Config.Height;
             _ticksPerMove = game.Config.MoveTicks + _pause;
@@ -141,7 +143,8 @@ namespace Tumblepip.Domain
                 _path[steps] = dir;
                 var under = _cells[here];
                 var target = _cells[next];
-                if (target.Kind == Kind.Empty)
+                var canCrush = target.Kind == Kind.Rising && under.Kind == Kind.Solid && target.Height <= Game.FullHeight / 2;
+                if (target.Kind == Kind.Empty || canCrush)
                 {
                     if (under.Kind != Kind.Solid)
                     {
@@ -151,7 +154,7 @@ namespace Tumblepip.Domain
                     _cells[here] = default;
                     _cells[next] = under.Rolled(dir);
                     if (!Rate(next, steps + 1)) Search(nextX, nextY, steps + 1);
-                    _cells[next] = default;
+                    _cells[next] = target;
                     _cells[here] = under;
                 }
                 else if (target.Kind == Kind.Moving)
@@ -181,6 +184,11 @@ namespace Tumblepip.Domain
         private bool Rate(int landed, int steps)
         {
             var points = PointsFor(landed, steps, out var progress);
+            if (_game.Order is Order order && order.Number == _cells[landed].Orientation.Top)
+            {
+                points *= 3;
+                progress *= 3;
+            }
             // Something that only gets closer to a match is better than nothing.
             var value = (points > 0 ? points : progress * 0.2) / steps;
             if (value > _bestValue)
@@ -192,15 +200,24 @@ namespace Tumblepip.Domain
             return points > 0;
         }
 
-        private int PointsFor(int landed, int steps, out double progress)
+        /// <summary>In Territory, cells that change hands. Those of others count twice.</summary>
+        private double GainAt(int cell)
+        {
+            var owner = _game.OwnerOf(cell % _width, cell / _width);
+            return owner == _playerId ? 0 : owner < 0 ? 1 : 2;
+        }
+
+        private double PointsFor(int landed, int steps, out double progress)
         {
             progress = 0;
+            var isTerritory = _game.Config.Mode == GameMode.Territory;
             var top = _cells[landed].Orientation.Top;
             if (top == 1)
             {
-                var others = 0;
+                double others = 0;
                 for (var i = 0; i < _cells.Length; i++)
-                    if (i != landed && _cells[i].Kind == Kind.Solid && _cells[i].Orientation.Top == 1) others++;
+                    if (i != landed && _cells[i].Kind == Kind.Solid && _cells[i].Orientation.Top == 1)
+                        others += isTerritory ? 0.1 + GainAt(i) : 1;
                 foreach (var d in Directions.All)
                 {
                     var n = Neighbour(landed, d);
@@ -227,7 +244,15 @@ namespace Tumblepip.Domain
                     _group[count++] = n;
                 }
             }
-            if (chain > 0 || count >= top) return top * solid * (chain + 1);
+            if (chain > 0 || count >= top)
+            {
+                if (!isTerritory) return top * solid * (chain + 1);
+                // A match without new cells is still better than none.
+                var gain = 0.1;
+                for (var i = 0; i < count; i++)
+                    if (_cells[_group[i]].Kind == Kind.Solid) gain += GainAt(_group[i]) * (chain > 0 ? 2.5 : 1);
+                return gain;
+            }
             progress = (double)count / top;
             return 0;
         }

@@ -5,13 +5,17 @@ Put as many dice next to each other as the number they show: two 2s, three 3s, a
 But new dice keep rising from the floor, faster and faster. When the board is full, the game is over.
 
 • Easy to learn with a playable introduction, and tricky to master
-• Play alone and beat your best score
+• Endless: play alone and beat your best score
+• Countdown: start with one minute and win time with every match
+• Orders: sink the dice that are asked for before time runs out
+• Blueprint: roll dice onto marked cells, with new levels that never run out
 • Daily game: everyone starts with the same dice and has one try
 • 24 puzzles without time pressure
 • Play against the computer in three difficulties
 • Up to four players on the same Wi-Fi, each on their own phone
 • Versus: the highest score after three minutes wins
-• Co-op: keep the board clear together
+• Territory: sinking dice colour the board, and the most cells win
+• Co-op: keep the board clear or fill orders together
 • Swipe anywhere or use the arrow buttons
 • No ads, no purchases and no account
 • Works offline

@@ -76,10 +76,16 @@ namespace Tumblepip.Tests
             }
         }
 
+        private void Play(string mode = "endless")
+        {
+            Click("play");
+            Click(mode);
+        }
+
         [UnityTest]
         public IEnumerator PlayingPausingAndLeaving()
         {
-            Click("play");
+            Play();
             yield return Until(() => Has("pause"), "the game");
             yield return Until(() => _app.Session.Game.Tick > 5, "time passing");
             Click("pause");
@@ -97,7 +103,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator PipMovesWhenPressed()
         {
-            Click("play");
+            Play();
             yield return Until(() => Has("pause"), "the game");
             var pip = _app.Session.Game.Players[0];
             var y = pip.Y;
@@ -109,7 +115,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator AQuickTapOnTheBackButtonPauses()
         {
-            Click("play");
+            Play();
             yield return Until(() => Has("pause"), "the game");
             // Test runs have no focused window, and would otherwise ignore keys.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -126,7 +132,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator PipFitsOnADie()
         {
-            Click("play");
+            Play();
             yield return Until(() => Has("pause"), "the game");
             yield return null;
             var parts = GameObject.Find("Pip 0").GetComponentsInChildren<Renderer>();
@@ -139,7 +145,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator EveryPageOpensAndCloses()
         {
-            foreach (var page in new[] { "how", "settings", "together", "daily", "puzzles", "computer" })
+            foreach (var page in new[] { "play", "how", "settings", "together", "daily", "puzzles", "computer" })
             {
                 Click(page);
                 yield return Until(() => Has("back"), page);
@@ -156,7 +162,7 @@ namespace Tumblepip.Tests
             _saved.RecordSolo(12345, 12);
             yield return Launch();
             yield return CheckGerman("start");
-            foreach (var page in new[] { "how", "settings", "daily", "puzzles", "computer", "together" })
+            foreach (var page in new[] { "play", "how", "settings", "daily", "puzzles", "computer", "together" })
             {
                 Click(page);
                 yield return CheckGerman(page);
@@ -182,7 +188,18 @@ namespace Tumblepip.Tests
             yield return CheckGerman("puzzle");
             _app.LeaveSession("");
             Click("back");
-            Click("play");
+            foreach (var mode in new[] { "countdown", "orders", "blueprint" })
+            {
+                Play(mode);
+                yield return Until(() => Has("pause"), mode);
+                yield return CheckGerman(mode);
+                Click("pause");
+                yield return Until(() => Has("resume"), "the pause menu");
+                yield return CheckGerman(mode);
+                _app.LeaveSession("");
+                if (mode == "blueprint") Click("back");
+            }
+            Play();
             yield return Until(() => Has("pause"), "the game");
             Click("pause");
             yield return Until(() => Has("resume"), "the pause menu");
@@ -244,7 +261,7 @@ namespace Tumblepip.Tests
             Root.Q<Toggle>("buttons").value = false;
             yield return Launch();
             Assert.That(_app.Saved.Sound, Is.False);
-            Click("play");
+            Play();
             yield return Until(() => Has("arrows"), "the game");
             Assert.That(Root.Q("arrows").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
         }
@@ -282,7 +299,7 @@ namespace Tumblepip.Tests
         public IEnumerator ASoloGameContinuesAfterARestart()
         {
             Assert.That(Has("continue"), Is.False);
-            Click("play");
+            Play();
             yield return Until(() => Has("pause") && _app.Session.Game.Tick > 20, "the game");
             Click("pause");
             yield return Until(() => Has("quit"), "the pause menu");
@@ -334,6 +351,90 @@ namespace Tumblepip.Tests
             Assert.That(_saved.SolvedPuzzles, Is.EquivalentTo(new[] { 0 }));
             Click("next");
             yield return Until(() => _app.PuzzleIndex == 1 && Has("pause") && !Has("next"), "the next puzzle");
+        }
+
+        [UnityTest]
+        public IEnumerator EverySoloModeEndsWithItsOwnRecord()
+        {
+            foreach (var (name, mode) in new[] { ("countdown", GameMode.Countdown), ("orders", GameMode.Orders) })
+            {
+                Play(name);
+                yield return Until(() => Has("pause"), name);
+                var session = _app.Session;
+                Assert.That(session.Mode, Is.EqualTo(mode));
+                Assert.That(Root.Q("order").resolvedStyle.display == DisplayStyle.Flex, Is.EqualTo(mode == GameMode.Orders));
+                for (var i = 0; i < 100000 && session.Phase == SessionPhase.Playing; i++) session.Update(0.1f);
+                yield return Until(() => Has("again"), "the result");
+                Click("again");
+                yield return Until(() => _app.Session != session && !Has("again"), "another game");
+                Assert.That(_app.Session.Mode, Is.EqualTo(mode));
+                _app.LeaveSession("");
+            }
+            Assert.That(_saved.RecordSolo(9, 1, GameMode.Orders), Is.True);
+            Assert.That((_saved.BestScoreOf(GameMode.Orders), _saved.BestScoreOf(GameMode.Countdown), _saved.BestScore),
+                Is.EqualTo((9, 0, 0)));
+        }
+
+        [UnityTest]
+        public IEnumerator ASolvedBlueprintLeadsToTheNext()
+        {
+            Play("blueprint");
+            yield return Until(() => Has("pause"), "the blueprint");
+            foreach (var letter in _app.Blueprint.Solution)
+            {
+                yield return Until(() => _app.Session.Game.IsWaiting, "waiting");
+                _app.Press(Directions.All["NESW".IndexOf(letter)]);
+                _app.Release();
+                yield return Until(() => !_app.Session.Game.IsWaiting, "moving");
+            }
+            yield return Until(() => Has("next"), "the result");
+            Assert.That((_saved.BlueprintLevel, _saved.BlueprintStars), Is.EqualTo((2, 1)));
+            Click("next");
+            yield return Until(() => _app.Blueprint.Level == 2 && Has("pause") && !Has("next"), "the next level");
+            Click("pause");
+            yield return Until(() => Has("skip"), "the pause menu");
+            Click("skip");
+            yield return Until(() => _app.Blueprint.Level == 3, "the level after that");
+            Assert.That((_saved.BlueprintLevel, _saved.BlueprintStars), Is.EqualTo((3, 1)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheStartScreenIsAToy()
+        {
+            var letter = Root.Q("letter-1");
+            using (var e = PointerDownEvent.GetPooled())
+            {
+                e.target = letter;
+                letter.SendEvent(e);
+            }
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.That(Mathf.Abs(letter.style.rotate.value.angle.value), Is.GreaterThan(10));
+            // Everything has dropped in, and nothing sticks out of the screen.
+            yield return new WaitForSecondsRealtime(1.8f);
+            foreach (var name in new[] { "letter-1", "letter-9", "play", "together" })
+            {
+                var bounds = Root.Q(name).worldBound;
+                Assert.That(bounds.width, Is.GreaterThan(20), name);
+                Assert.That(bounds.xMin, Is.GreaterThanOrEqualTo(0), name);
+                Assert.That(bounds.xMax, Is.LessThanOrEqualTo(Root.worldBound.xMax), name);
+            }
+            var pip = GameObject.Find("Pip 0").transform.parent;
+            var x = pip.localPosition.x;
+            _app.SteerPip(x < 0 ? Direction.East : Direction.West);
+            yield return Until(() => Mathf.Abs(pip.localPosition.x - x) > 0.05f, "Pip walking");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayingForTerritory()
+        {
+            Click("computer");
+            Click("mode-2");
+            Click("start");
+            yield return Until(() => Has("pause"), "the game");
+            Assert.That(_app.Session.Mode, Is.EqualTo(GameMode.Territory));
+            var session = _app.Session;
+            for (var i = 0; i < 100000 && session.Phase == SessionPhase.Playing; i++) session.Update(0.1f);
+            yield return Until(() => Has("again"), "the result");
         }
 
         [UnityTest]
@@ -407,7 +508,7 @@ namespace Tumblepip.Tests
             Assert.That(_saved.RecordSolo(12, 2), Is.True);
             Assert.That(_saved.RecordSolo(5, 3), Is.False);
             Assert.That((_saved.BestScore, _saved.BestChain), Is.EqualTo((12, 3)));
-            Click("play");
+            Play();
             yield return Until(() => Has("pause"), "the game");
             // Fast-forward: nobody moves, so the board fills up.
             var session = _app.Session;

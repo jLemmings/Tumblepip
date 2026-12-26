@@ -81,13 +81,17 @@ namespace Tumblepip.Editor
                 material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 AssetDatabase.CreateAsset(material, path);
             }
-            material.SetFloat("_Smoothness", 0.35f);
+            material.SetFloat("_Smoothness", 0.05f);
             // Glowing dice need a shader variant that builds only include if a
             // material uses it.
             material.EnableKeyword("_EMISSION");
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
             material.SetColor("_EmissionColor", Color.black);
             EditorUtility.SetDirty(material);
+
+            const string flat = Resources + "Flat.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(flat) == null)
+                AssetDatabase.CreateAsset(new Material(Shader.Find("Universal Render Pipeline/Unlit")), flat);
         }
 
         private static PanelSettings SetUpPanel()
@@ -103,15 +107,15 @@ namespace Tumblepip.Editor
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.63f, 0.72f);
-            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.42f, 0.5f);
-            RenderSettings.ambientGroundColor = new Color(0.2f, 0.2f, 0.26f);
+            RenderSettings.ambientSkyColor = new Color(0.72f, 0.66f, 0.66f);
+            RenderSettings.ambientEquatorColor = new Color(0.52f, 0.44f, 0.48f);
+            RenderSettings.ambientGroundColor = new Color(0.32f, 0.24f, 0.3f);
             RenderSettings.skybox = null;
 
             var light = new GameObject("Light").AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.15f;
-            light.color = new Color(1, 0.97f, 0.9f);
+            light.color = new Color(1, 0.95f, 0.86f);
             light.shadows = LightShadows.Soft;
             light.shadowStrength = 0.6f;
             light.transform.rotation = Quaternion.Euler(58, -32, 0);
@@ -154,7 +158,7 @@ namespace Tumblepip.Editor
                 if (child.name == "Platform") child.gameObject.SetActive(false);
 
             var camera = Camera.main;
-            camera.backgroundColor = new Color32(0x35, 0x3A, 0x66, 255);
+            Scenery.Create(camera, Scenery.Place.Icon);
             camera.transform.rotation = Quaternion.Euler(28, 24, 0);
             camera.transform.position = new Vector3(0, 0.8f, 0) - (camera.transform.forward * 4.1f);
             const int size = 512;

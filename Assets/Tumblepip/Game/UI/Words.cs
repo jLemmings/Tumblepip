@@ -32,11 +32,9 @@ namespace Tumblepip.UI
         public static readonly IReadOnlyDictionary<string, string> German = new Dictionary<string, string>
         {
             // Start screen
-            ["Roll the dice. Match the numbers."] = "Rolle die Würfel. Kombiniere die Zahlen.",
             ["Best score {0}  ·  Longest chain {1}"] = "Rekord {0}  ·  Längste Kette {1}",
             ["Play"] = "Spielen",
             ["Continue"] = "Fortsetzen",
-            ["New game"] = "Neues Spiel",
             ["Daily game"] = "Tagesspiel",
             ["Puzzles"] = "Rätsel",
             ["Computer"] = "Computer",
@@ -44,6 +42,33 @@ namespace Tumblepip.UI
             ["How to play"] = "Anleitung",
             ["Settings"] = "Einstellungen",
             ["Back"] = "Zurück",
+
+            // Modes
+            ["Choose a game"] = "Wähle ein Spiel",
+            ["Endless"] = "Endlos",
+            ["Territory"] = "Revier",
+            ["Countdown"] = "Countdown",
+            ["Orders"] = "Aufträge",
+            ["Blueprint"] = "Bauplan",
+            ["Keep the board from filling up for as long as you can."] = "Verhindere so lange wie möglich, dass das Feld voll wird.",
+            ["Dice colour their cells when they sink. Whoever has the most cells after three minutes wins."] =
+                "Versinkende Würfel färben ihre Felder. Wer nach drei Minuten die meisten Felder hat, gewinnt.",
+            ["You have one minute, and every match adds time."] = "Du hast eine Minute, und jede Kombination bringt mehr Zeit.",
+            ["Sink the dice that are asked for. If you are too late, extra dice arrive."] =
+                "Versenke die verlangten Würfel. Bist du zu spät, kommen zusätzliche.",
+            ["Roll the dice onto the marked cells, with the right number on top. Take your time."] =
+                "Rolle die Würfel auf die markierten Felder, mit der richtigen Zahl oben. Lass dir Zeit.",
+            ["Best score {0}"] = "Rekord {0}",
+            ["Level {0}  ·  {1} solved the shortest way"] = "Level {0}  ·  {1} auf kürzestem Weg gelöst",
+            ["{0} points  ·  Level {1}"] = "{0} Punkte  ·  Level {1}",
+            ["Sink {0} of {1}"] = "Versenkt: {0}/{1}",
+            ["Order done!"] = "Auftrag erfüllt!",
+            ["Too late! {0} extra dice"] = "Zu spät! {0} Würfel mehr",
+            ["Orders done: {0}"] = "Aufträge erfüllt: {0}",
+            ["moves  ·  shortest way {0}  ·  Level {1}"] = "Züge  ·  kürzester Weg {0}  ·  Level {1}",
+            ["That was the shortest way!"] = "Das war der kürzeste Weg!",
+            ["{0} moves. It can be done in {1}."] = "{0} Züge. Es geht auch mit {1}.",
+            ["Next level"] = "Nächstes Level",
 
             // Introduction
             ["Try it out"] = "Ausprobieren",
@@ -112,8 +137,8 @@ namespace Tumblepip.UI
             ["When a die has sunk under Pip, push dice around or climb onto one that is at least half sunk."] =
                 "Ist ein Würfel unter Pip versunken, schiebe andere Würfel herum oder klettere auf einen, der mindestens halb versunken ist.",
             ["The end"] = "Das Ende",
-            ["New dice keep coming, faster and faster. When the board is full, the game is over."] =
-                "Es kommen immer neue Würfel, und immer schneller. Ist das Feld voll, ist das Spiel vorbei.",
+            ["New dice keep coming, faster and faster. A bright outline shows where the next one rises. Roll a die onto it in time to stop it. When the board is full, the game is over."] =
+                "Es kommen immer neue Würfel, und immer schneller. Ein heller Umriss zeigt, wo der nächste auftaucht. Rolle rechtzeitig einen Würfel darauf, um ihn zu stoppen. Ist das Feld voll, ist das Spiel vorbei.",
 
             // Settings
             ["Sound"] = "Ton",

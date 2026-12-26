@@ -43,42 +43,6 @@ namespace Tumblepip.UI
         }
     }
 
-    internal sealed class HomeScreen : Screen
-    {
-        public HomeScreen(App app)
-        {
-            Stage = Ui.Box("grow home-stage");
-            var best = app.Saved.BestScore == 0
-                ? null
-                : Ui.Text(Tr("Best score {0}  ·  Longest chain {1}", app.Saved.BestScore, app.Saved.BestChain), "muted centre best");
-            var play = app.Saved.SoloGame == null
-                ? (VisualElement)Ui.Button("play", Tr("Play"), app.PlaySolo, "primary")
-                : Ui.Box("row",
-                    Ui.Button("continue", Tr("Continue"), app.ContinueSolo, "primary grow left"),
-                    Ui.Button("play", Tr("New game"), app.PlaySolo, "grow"));
-            Add(Ui.Box("column safe home",
-                Ui.Box("home-title",
-                    Ui.Text("Tumblepip", "title"),
-                    Ui.Text(Tr("Roll the dice. Match the numbers."), "muted centre"),
-                    app.Build.IsDev ? Ui.Text("DEV", "badge") : null),
-                Stage,
-                Ui.Box("menu",
-                    best,
-                    play,
-                    Ui.Box("row",
-                        Ui.Button("daily", Tr("Daily game"), app.ShowDaily, "grow left"),
-                        Ui.Button("puzzles", Tr("Puzzles"), app.ShowPuzzles, "grow")),
-                    Ui.Box("row",
-                        Ui.Button("computer", Tr("Computer"), app.ShowComputer, "grow left"),
-                        Ui.Button("together", Tr("Friends"), app.ShowTogether, "grow")),
-                    Ui.Box("row",
-                        Ui.Button("how", Tr("How to play"), app.ShowHelp, "quiet grow"),
-                        Ui.Button("settings", Tr("Settings"), app.ShowSettings, "quiet grow")))));
-        }
-
-        public override void Back() => Application.Quit();
-    }
-
     internal sealed class HelpScreen : Screen
     {
         private readonly App _app;
@@ -86,8 +50,7 @@ namespace Tumblepip.UI
         public HelpScreen(App app)
         {
             _app = app;
-            AddToClassList("solid");
-            Add(Ui.Box("column safe",
+            Add(Ui.Box("column sheet",
                 Page(
                     Ui.Text(Tr("How to play"), "heading"),
                     Rule(Tr("Roll"), Tr("Swipe or use the arrows. Pip rolls the die underfoot in that direction. If there is already a die, Pip walks onto it.")),
@@ -95,7 +58,7 @@ namespace Tumblepip.UI
                     Rule(Tr("Chain"), Tr("Roll another die with the same number against sinking ones. It sinks too, and each link of the chain is worth more.")),
                     Rule(Tr("Ones"), Tr("A 1 can't match by itself. Roll it next to sinking dice and every other 1 on the board sinks.")),
                     Rule(Tr("On the floor"), Tr("When a die has sunk under Pip, push dice around or climb onto one that is at least half sunk.")),
-                    Rule(Tr("The end"), Tr("New dice keep coming, faster and faster. When the board is full, the game is over."))),
+                    Rule(Tr("The end"), Tr("New dice keep coming, faster and faster. A bright outline shows where the next one rises. Roll a die onto it in time to stop it. When the board is full, the game is over."))),
                 Ui.Button("practise", Tr("Try it out"), app.StartTutorial, "primary"),
                 Ui.Button("back", Tr("Back"), Back)));
         }
@@ -115,9 +78,8 @@ namespace Tumblepip.UI
         public SettingsScreen(App app)
         {
             _app = app;
-            AddToClassList("solid");
             var build = app.Build;
-            Add(Ui.Box("column safe",
+            Add(Ui.Box("column sheet",
                 Page(
                     Ui.Text(Tr("Settings"), "heading"),
                     Ui.Switch("sound", Tr("Sound"), app.Saved.Sound, on => app.Saved.Sound = on),
@@ -146,14 +108,13 @@ namespace Tumblepip.UI
         public TogetherScreen(App app, string message)
         {
             _app = app;
-            AddToClassList("solid");
             _name = Field("name", Tr("Your name"), app.Saved.Name, PlayerName.MaxLength);
             _name.RegisterValueChangedCallback(e => app.Saved.Name = e.newValue);
             _address = Field("address", Tr("Or enter the host's address"), "", 21);
             _games = Ui.Box("");
             _message = Ui.Text(message, "warning");
             Ui.Show(_message, message.Length > 0);
-            Add(Ui.Box("column safe",
+            Add(Ui.Box("column sheet",
                 Page(
                     Ui.Text(Tr("Play with friends"), "heading"),
                     Ui.Text(Tr("Up to four phones on the same Wi-Fi."), "muted"),
@@ -212,8 +173,7 @@ namespace Tumblepip.UI
         private readonly VisualElement _seats = Ui.Box("");
         private readonly Label _hint = Ui.Text("", "muted centre");
         private readonly Button _addBot;
-        private readonly Button _versus;
-        private readonly Button _together;
+        private readonly List<(GameMode Mode, Button Button)> _modes = new List<(GameMode, Button)>();
         private readonly Button _start;
         private string _shown;
 
@@ -221,21 +181,28 @@ namespace Tumblepip.UI
         {
             _app = app;
             _session = session;
-            AddToClassList("solid");
             var host = session as HostSession;
-            _versus = Ui.Button("versus", Tr("Versus"), () => host?.SetMode(GameMode.Versus), "choice grow");
-            _together = Ui.Button("coop", Tr("Co-op"), () => host?.SetMode(GameMode.Endless), "choice grow");
-            _versus.SetEnabled(host != null);
-            _together.SetEnabled(host != null);
+            void AddMode(string name, GameMode mode)
+            {
+                var button = Ui.Button(name, mode == GameMode.Endless ? Tr("Co-op") : ModesScreen.NameOf(mode),
+                    () => host?.SetMode(mode), "choice grow");
+                button.SetEnabled(host != null);
+                _modes.Add((mode, button));
+            }
+            AddMode("versus", GameMode.Versus);
+            AddMode("territory", GameMode.Territory);
+            AddMode("coop", GameMode.Endless);
+            AddMode("orders", GameMode.Orders);
             _start = host == null ? null : Ui.Button("start", Tr("Start"), app.StartHosted, "primary");
             _addBot = Ui.Button("add-bot", Tr("Add a computer player"), () => host?.AddBot(app.Saved.OpponentLevel), "quiet");
-            Add(Ui.Box("column safe",
+            Add(Ui.Box("column sheet",
                 Page(
                     Ui.Text(Tr("Lobby"), "heading"),
                     host == null ? null : Ui.Text(AddressText(host), "muted"),
                     _seats,
                     _addBot,
-                    Ui.Box("row", _versus, _together),
+                    Ui.Box("row", _modes[0].Button, _modes[1].Button),
+                    Ui.Box("row", _modes[2].Button, _modes[3].Button),
                     _hint),
                 _start,
                 Ui.Button("leave", Tr("Leave"), Back)));
@@ -255,7 +222,7 @@ namespace Tumblepip.UI
             foreach (var seat in _session.Seats)
             {
                 var dot = Ui.Box("dot");
-                dot.style.backgroundColor = Palette.Player(seat.Id);
+                dot.style.backgroundColor = Palette.Banner(seat.Id);
                 var row = Ui.Box("card row", dot,
                     Ui.Text(seat.Name + (seat.Id == _session.LocalPlayerId ? Tr(" (you)") : ""), "card-title grow"));
                 if (LevelOf(seat.Id) is BotLevel bot)
@@ -268,13 +235,11 @@ namespace Tumblepip.UI
                 _seats.Add(row);
             }
             Ui.Show(_addBot, host != null && _session.Seats.Count < Game.MaxPlayers);
-            var versus = _session.Mode == GameMode.Versus;
-            _versus.EnableInClassList("chosen", versus);
-            _together.EnableInClassList("chosen", !versus);
+            foreach (var (mode, button) in _modes) button.EnableInClassList("chosen", mode == _session.Mode);
             _start?.SetEnabled(((HostSession)_session).CanStart);
-            var rules = versus
-                ? Tr("The highest score after three minutes wins.")
-                : Tr("Score together until the board is full.");
+            var rules = _session.Mode == GameMode.Endless
+                ? Tr("Score together until the board is full.")
+                : ModesScreen.RulesOf(_session.Mode);
             _hint.text = _session.IsReconnecting ? Tr("The connection was lost. Reconnecting…")
                 : _session.Phase == SessionPhase.Joining ? Tr("Joining…")
                 : _start == null ? rules + " " + Tr("The host starts the game.")
@@ -312,12 +277,15 @@ namespace Tumblepip.UI
         private readonly PlayKind _kind;
         private readonly Label _score = Ui.Text("0", "score");
         private readonly Label _status = Ui.Text("", "status");
+        private readonly OrderCard _order = new OrderCard();
         private readonly VisualElement _rivals = Ui.Box("rivals");
+        private readonly List<Paper> _rivalPapers = new List<Paper>();
         private readonly VisualElement _popups = Ui.Box("fill");
         private readonly VisualElement _panel = Ui.Box("overlay");
         private string _panelShown = "";
         private bool _askToLeave;
         private bool _isRecord;
+        private (int Done, int Missed, int Bonus)? _orders;
 
         public PlayScreen(App app, MatchSession session) : base(app)
         {
@@ -330,6 +298,7 @@ namespace Tumblepip.UI
                     Ui.Box("grow", _score, _status),
                     Ui.Button("pause", "II", OnPause, "round")),
                 _rivals,
+                _order,
                 Stage,
                 Ui.Box("pad-area", Pad)));
             Add(_panel);
@@ -353,8 +322,14 @@ namespace Tumblepip.UI
         public void ShowMatch(DiceMatched match, Vector2 position)
         {
             var chain = match.Chain > 1 ? $"  ×{match.Chain}" : "";
-            var popup = Ui.Text($"+{match.Points}{chain}", "popup");
-            popup.style.color = Palette.Player(match.PlayerId);
+            var time = match.Seconds > 0 ? $"  +{match.Seconds} s" : "";
+            Popup($"+{match.Points}{chain}{time}", Palette.Banner(match.PlayerId), position);
+        }
+
+        private void Popup(string text, Color color, Vector2 position)
+        {
+            var popup = Ui.Text(text, "popup");
+            Paper.Make(popup, color);
             popup.style.left = position.x;
             popup.style.top = position.y;
             _popups.Add(popup);
@@ -366,20 +341,48 @@ namespace Tumblepip.UI
         {
             var game = _session.Game;
             if (game == null) return;
-            var versus = game.Config.Mode == GameMode.Versus;
+            var versus = game.Config.IsVersus;
             var me = game.PlayerById(_session.LocalPlayerId);
             if (_kind == PlayKind.Puzzle)
             {
                 _score.text = game.MovesLeft.ToString();
                 _status.text = Tr("moves left  ·  Puzzle {0}", _app.PuzzleIndex + 1);
             }
+            else if (_kind == PlayKind.Blueprint)
+            {
+                _score.text = (me?.Moves ?? 0).ToString();
+                _status.text = Tr("moves  ·  shortest way {0}  ·  Level {1}", _app.Blueprint.Solution.Length, _app.Blueprint.Level);
+            }
+            else if (game.Config.Mode == GameMode.Countdown)
+            {
+                _score.text = Ui.Time(game.TicksRemaining);
+                _score.EnableInClassList("hurry", game.TicksRemaining < 10 * GameConfig.TicksPerSecond);
+                _status.text = Tr("{0} points  ·  Level {1}", game.TotalScore, game.Level);
+            }
             else
             {
-                _score.text = (versus ? me?.Score ?? 0 : game.TotalScore).ToString();
+                _score.text = (!versus ? game.TotalScore : me == null ? 0 : game.ScoreOf(me)).ToString();
                 _status.text = versus ? Ui.Time(game.TicksRemaining) : Tr("Level {0}", game.Level);
             }
+            RefreshOrder(game);
             RefreshRivals(game, versus);
             RefreshPanel(game, versus);
+        }
+
+        private void RefreshOrder(Game game)
+        {
+            Ui.Show(_order, game.Order != null);
+            if (!(game.Order is Order order)) return;
+            _order.Show(order);
+            var stage = Stage.worldBound;
+            var middle = this.WorldToLocal(new Vector2(stage.center.x, Mathf.Lerp(stage.yMin, stage.yMax, 0.3f)));
+            if (_orders is var (done, missed, bonus))
+            {
+                if (game.OrdersDone > done) Popup(Tr("Order done!") + $"  +{bonus}", Palette.Good, middle);
+                if (game.OrdersMissed > missed) Popup(Tr("Too late! {0} extra dice", Game.Penalty), Palette.Bad, middle);
+                if (game.OrdersDone > done || game.OrdersMissed > missed) _app.PlayOrder(game.OrdersDone > done);
+            }
+            _orders = (game.OrdersDone, game.OrdersMissed, order.Bonus);
         }
 
         private void RefreshRivals(Game game, bool versus)
@@ -387,13 +390,22 @@ namespace Tumblepip.UI
             Ui.Show(_rivals, versus);
             if (!versus) return;
             var others = game.Players.Where(p => p.Id != _session.LocalPlayerId).ToList();
-            while (_rivals.childCount < others.Count) _rivals.Add(Ui.Text("", "rival"));
-            while (_rivals.childCount > others.Count) _rivals.RemoveAt(_rivals.childCount - 1);
+            while (_rivals.childCount < others.Count)
+            {
+                var rival = Ui.Text("", "rival");
+                _rivals.Add(rival);
+                _rivalPapers.Add(Paper.Make(rival, Color.white));
+            }
+            while (_rivals.childCount > others.Count)
+            {
+                _rivals.RemoveAt(_rivals.childCount - 1);
+                _rivalPapers.RemoveAt(_rivalPapers.Count - 1);
+            }
             for (var i = 0; i < others.Count; i++)
             {
                 var label = (Label)_rivals[i];
-                label.text = $"{NameOf(others[i].Id)} {others[i].Score}";
-                label.style.color = Palette.Player(others[i].Id);
+                label.text = $"{NameOf(others[i].Id)} · {game.ScoreOf(others[i])}";
+                _rivalPapers[i].Colour = Palette.Banner(others[i].Id);
             }
         }
 
@@ -453,6 +465,8 @@ namespace Tumblepip.UI
                     (_session as LocalSession)?.SetPaused(false);
                 }, "primary"),
                 _kind == PlayKind.Puzzle ? Ui.Button("retry", Tr("Start again"), _app.RetryPuzzle) : null,
+                _kind == PlayKind.Blueprint ? Ui.Button("retry", Tr("Start again"), () => _app.PlayBlueprint(_app.Blueprint.Level)) : null,
+                _kind == PlayKind.Blueprint ? Ui.Button("skip", Tr("Skip"), _app.SkipBlueprint) : null,
                 IsSaved ? Ui.Text(Tr("If you leave, your game is saved."), "muted centre") : null,
                 Ui.Button("quit", Tr("Leave game"), () => _app.LeaveSession("")));
         }
@@ -468,6 +482,17 @@ namespace Tumblepip.UI
                 dialog.Add(Ui.Button("quit", Tr("All puzzles"), () => _app.LeaveSession("")));
                 return dialog;
             }
+            if (_kind == PlayKind.Blueprint)
+            {
+                int moves = game.Players[0].Moves, shortest = _app.Blueprint.Solution.Length, level = _app.Blueprint.Level;
+                dialog.Add(Ui.Text(moves <= shortest
+                    ? Tr("That was the shortest way!")
+                    : Tr("{0} moves. It can be done in {1}.", moves, shortest), "muted centre"));
+                dialog.Add(Ui.Button("next", Tr("Next level"), () => _app.PlayBlueprint(level + 1), "primary"));
+                if (moves > shortest) dialog.Add(Ui.Button("retry", Tr("Try again"), () => _app.PlayBlueprint(level)));
+                dialog.Add(Ui.Button("quit", Tr("Done"), () => _app.LeaveSession("")));
+                return dialog;
+            }
             if (_kind == PlayKind.Daily)
             {
                 var me = game.Players[0];
@@ -479,10 +504,10 @@ namespace Tumblepip.UI
             }
             if (versus)
             {
-                foreach (var p in game.Players.OrderByDescending(p => p.Score))
+                foreach (var p in game.Players.OrderByDescending(game.ScoreOf))
                 {
-                    var line = Ui.Text($"{NameOf(p.Id)}   {p.Score}", "card-title centre");
-                    line.style.color = Palette.Player(p.Id);
+                    var line = Ui.Text($"{NameOf(p.Id)}  ·  {game.ScoreOf(p)}", "result centre");
+                    Paper.Make(line, Palette.Banner(p.Id));
                     dialog.Add(line);
                 }
             }
@@ -491,6 +516,7 @@ namespace Tumblepip.UI
                 dialog.Add(Ui.Text(game.TotalScore.ToString(), "big-score"));
                 var chain = game.Players.Count == 0 ? 0 : game.Players.Max(p => p.BestChain);
                 dialog.Add(Ui.Text(Tr("Level {0}  ·  Longest chain {1}", game.Level, chain), "muted centre"));
+                if (game.Order != null) dialog.Add(Ui.Text(Tr("Orders done: {0}", game.OrdersDone), "muted centre"));
             }
             switch (_session)
             {
@@ -500,7 +526,7 @@ namespace Tumblepip.UI
                     break;
                 case LocalSession _:
                     dialog.Add(Ui.Button("again", Tr("Play again"),
-                        _kind == PlayKind.Computer ? _app.PlayComputer : (Action)_app.PlaySolo, "primary"));
+                        _kind == PlayKind.Computer ? _app.PlayComputer : (Action)(() => _app.PlaySolo(game.Config.Mode)), "primary"));
                     break;
                 default:
                     dialog.Add(Ui.Text(Tr("The host can start another game."), "muted centre"));
@@ -512,13 +538,42 @@ namespace Tumblepip.UI
 
         private string Headline(Game game, bool versus)
         {
+            if (_kind == PlayKind.Blueprint) return Tr("Solved!");
             if (_kind == PlayKind.Puzzle) return game.IsSolved ? Tr("Solved!") : Tr("No moves left");
             if (_kind == PlayKind.Daily) return game.IsBoardFull ? Tr("The board is full") : Tr("Time's up!");
-            if (!versus) return _isRecord ? Tr("New best score!") : Tr("The board is full");
-            var best = game.Players.Count == 0 ? 0 : game.Players.Max(p => p.Score);
-            var winners = game.Players.Where(p => p.Score == best).ToList();
+            if (!versus) return _isRecord ? Tr("New best score!")
+                : game.IsBoardFull ? Tr("The board is full") : Tr("Time's up!");
+            var best = game.Players.Count == 0 ? 0 : game.Players.Max(game.ScoreOf);
+            var winners = game.Players.Where(p => game.ScoreOf(p) == best).ToList();
             if (winners.Count != 1) return Tr("It's a draw");
             return winners[0].Id == _session.LocalPlayerId ? Tr("You win!") : Tr("{0} wins", NameOf(winners[0].Id));
+        }
+    }
+
+    /// <summary>Which dice are wanted, and how much time is left.</summary>
+    internal sealed class OrderCard : VisualElement
+    {
+        private readonly DieFace _face = new DieFace(2, 36);
+        private readonly Label _count = Ui.Text("", "card-title");
+        private readonly VisualElement _bar = Ui.Box("order-bar");
+
+        public OrderCard()
+        {
+            name = "order";
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("order");
+            Paper.Make(this);
+            Add(_face);
+            Add(Ui.Box("grow order-text", _count, Ui.Box("order-track", _bar)));
+        }
+
+        public void Show(Order order)
+        {
+            _face.Number = order.Number;
+            _count.text = Tr("Sink {0} of {1}", order.Sunk, order.Count);
+            var left = order.Ticks == 0 ? 0 : (float)order.TicksLeft / order.Ticks;
+            _bar.style.width = Length.Percent(Mathf.Clamp01(left) * 100);
+            _bar.style.backgroundColor = left < 0.25f ? Palette.Face(1) : Palette.Face(4);
         }
     }
 }

@@ -30,7 +30,8 @@ namespace Tumblepip.Session
                 var game = Game.Read(r);
                 bool IsInside(int x, int y) => x < game.Config.Width && y < game.Config.Height;
                 return game.Players.Count == 1 && game.Players.All(p => IsInside(p.X, p.Y))
-                    && game.Dice.All(d => IsInside(d.X, d.Y)) && !game.IsOver ? game : null;
+                    && game.Dice.All(d => IsInside(d.X, d.Y))
+                    && (game.NextDie == null || IsInside(game.NextDie.Value.X, game.NextDie.Value.Y)) && !game.IsOver ? game : null;
             }
             catch (Exception e) when (e is IOException || e is FormatException || e is ArithmeticException)
             {

@@ -16,6 +16,12 @@ namespace Tumblepip.View
         private readonly Dictionary<int, PipView> _pips = new Dictionary<int, PipView>();
         private readonly HashSet<int> _seen = new HashSet<int>();
         private Transform _platform;
+        private Renderer[] _cells;
+        private int[] _shownOwners;
+        private readonly List<Renderer> _goals = new List<Renderer>();
+        private Game _goalsOf;
+        private Transform _next;
+        private Transform _nextFill;
         private int _width;
         private int _height;
 
@@ -32,6 +38,9 @@ namespace Tumblepip.View
         public void Show(Game game, int localPlayerId, float fraction)
         {
             BuildPlatform(game.Config);
+            ShowOwners(game);
+            ShowGoals(game);
+            ShowNextDie(game, fraction);
             ShowDice(game, fraction);
             ShowPips(game, localPlayerId, fraction);
         }
@@ -47,18 +56,124 @@ namespace Tumblepip.View
             _platform = new GameObject("Platform").transform;
             _platform.SetParent(transform, false);
             // Thick enough to hide the dice that sink into it.
-            var slab = Paint.Primitive(PrimitiveType.Cube, _platform, Palette.Platform);
-            slab.localPosition = new Vector3(0, -0.62f, 0);
-            slab.localScale = new Vector3(_width + 0.3f, 1.2f, _height + 0.3f);
+            var sheet = Paint.Primitive(PrimitiveType.Cube, _platform, Palette.Platform);
+            sheet.localPosition = new Vector3(0, -0.12f, 0);
+            sheet.localScale = new Vector3(_width + 0.3f, 0.2f, _height + 0.3f);
+            var slab = Paint.Primitive(PrimitiveType.Cube, _platform, Palette.PlatformEdge);
+            slab.localPosition = new Vector3(0, -0.7f, 0);
+            slab.localScale = new Vector3(_width + 0.1f, 1, _height + 0.1f);
+            _cells = new Renderer[_width * _height];
+            _shownOwners = Enumerable.Repeat(-1, _cells.Length).ToArray();
             for (var y = 0; y < _height; y++)
             {
                 for (var x = 0; x < _width; x++)
                 {
-                    var cell = Paint.Primitive(PrimitiveType.Cube, _platform, Palette.Cell);
+                    var cell = Paint.Primitive(PrimitiveType.Cube, _platform, Palette.Cell(x, y));
                     cell.localPosition = CellToWorld(config, x, y) + (Vector3.down * 0.05f);
-                    cell.localScale = new Vector3(0.94f, 0.1f, 0.94f);
+                    cell.localScale = CellSize;
+                    _cells[(y * _width) + x] = cell.GetComponent<Renderer>();
                 }
             }
+        }
+
+        private static Vector3 CellSize => new Vector3(0.94f, 0.1f, 0.94f);
+
+        /// <summary>In Territory, cells have the colour of their owner, and are larger so that it shows around dice.</summary>
+        private void ShowOwners(Game game)
+        {
+            for (var i = 0; i < _cells.Length; i++)
+            {
+                var owner = game.OwnerOf(i % _width, i / _width);
+                if (owner == _shownOwners[i]) continue;
+                _shownOwners[i] = owner;
+                _cells[i].transform.localScale = owner < 0 ? CellSize : new Vector3(1, 0.13f, 1);
+                var paper = Palette.Cell(i % _width, i / _width);
+                Paint.Glow(_cells[i], owner < 0 ? paper : Color.Lerp(paper, Palette.Banner(owner), 0.85f), Color.black);
+            }
+        }
+
+        /// <summary>Marked cells of a blueprint: the number, with a rim in its colour that glows once it's reached.</summary>
+        private void ShowGoals(Game game)
+        {
+            if (_goalsOf != game && (_goals.Count > 0 || game.Goals.Count > 0))
+            {
+                foreach (var goal in _goals) Destroy(goal.transform.parent.gameObject);
+                _goals.Clear();
+                foreach (var goal in game.Goals) _goals.Add(BuildGoal(game.Config, goal));
+            }
+            _goalsOf = game;
+            for (var i = 0; i < _goals.Count; i++)
+            {
+                var color = Palette.Face(game.Goals[i].Number);
+                var glow = game.IsReached(game.Goals[i]) ? 0.9f + (0.3f * Mathf.Sin(Time.time * 6)) : 0;
+                Paint.Glow(_goals[i], color, color * glow);
+            }
+        }
+
+        private Renderer BuildGoal(GameConfig config, Goal goal)
+        {
+            var place = new GameObject("Goal").transform;
+            place.SetParent(transform, false);
+            place.localPosition = CellToWorld(config, goal.X, goal.Y);
+            var rim = Paint.Primitive(PrimitiveType.Cube, place, Color.white);
+            rim.localScale = new Vector3(1.1f, 0.14f, 1.1f);
+            // A very flat die shows its number on the floor.
+            var flat = new GameObject("Number").transform;
+            flat.SetParent(place, false);
+            flat.localPosition = new Vector3(0, 0.07f, 0);
+            flat.localScale = new Vector3(0.95f, 0.02f, 0.95f);
+            var face = new GameObject("Face");
+            face.transform.SetParent(flat, false);
+            face.transform.localRotation = DieArt.RotationOf(Domain.Orientation.All.First(o => o.Top == goal.Number));
+            face.AddComponent<MeshFilter>().sharedMesh = DieArt.Mesh;
+            var view = face.AddComponent<MeshRenderer>();
+            view.sharedMaterial = Paint.Die;
+            Paint.Glow(view, new Color(0.5f, 0.5f, 0.5f), Color.black);
+            return rim.GetComponent<Renderer>();
+        }
+
+        /// <summary>
+        /// The outline of a die, whose floor fills up until the next one rises
+        /// there. As tall as a die, so the dice in front can't hide it.
+        /// </summary>
+        private void ShowNextDie(Game game, float fraction)
+        {
+            if (_next == null) BuildNextDie();
+            _next.gameObject.SetActive(game.NextDie != null);
+            if (game.NextDie == null) return;
+            var (x, y) = game.NextDie.Value;
+            _next.localPosition = CellToWorld(game.Config, x, y);
+            var size = 0.8f * Progress(game.TicksToNextDie, Game.WarningTicks, fraction);
+            _nextFill.localScale = new Vector3(size, 0.02f, size);
+        }
+
+        private void BuildNextDie()
+        {
+            _next = new GameObject("Next die").transform;
+            _next.SetParent(transform, false);
+            const float half = DieArt.Half, thin = 0.045f;
+            Transform Part(Color colour)
+            {
+                var part = Paint.Primitive(PrimitiveType.Cube, _next, colour);
+                part.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return part;
+            }
+            void AddEdge(Vector3 position, Vector3 scale)
+            {
+                var edge = Part(Palette.NextDie);
+                edge.localPosition = position;
+                edge.localScale = scale;
+            }
+            foreach (var a in new[] { -half, half })
+            {
+                foreach (var b in new[] { -half, half })
+                {
+                    AddEdge(new Vector3(0, half + a, b), new Vector3((half * 2) + thin, thin, thin));
+                    AddEdge(new Vector3(a, half, b), new Vector3(thin, half * 2, thin));
+                    AddEdge(new Vector3(a, half + b, 0), new Vector3(thin, thin, half * 2));
+                }
+            }
+            _nextFill = Part(Color.Lerp(Palette.Cell(0, 0), Palette.NextDie, 0.5f));
         }
 
         private void ShowDice(Game game, float fraction)

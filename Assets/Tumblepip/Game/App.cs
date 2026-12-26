@@ -20,6 +20,7 @@ namespace Tumblepip
         Solo,
         Daily,
         Puzzle,
+        Blueprint,
         Tutorial,
         Computer,
         Together,
@@ -42,13 +43,13 @@ namespace Tumblepip
         private VisualElement _root;
         private UI.Screen _screen;
         private MatchSession _session;
-        private LocalSession _demo;
+        private Scenery _scenery;
         private LanSearch _search;
-        private float _demoMoveIn;
         private bool _joining;
         private int _shownPlayer = -1;
         private int _lastBusy;
         private int _day;
+        private bool _wasHome;
 
         /// <summary>Tests replace it before the app starts.</summary>
         public static SavedData SavedOverride { get; set; }
@@ -66,6 +67,9 @@ namespace Tumblepip
         /// <summary>Counts from 0.</summary>
         public int PuzzleIndex { get; private set; }
 
+        /// <summary>The one that is or was last played.</summary>
+        public Blueprint Blueprint { get; private set; }
+
         /// <summary>Such as 20261224.</summary>
         public static int Today => (DateTime.Today.Year * 10000) + (DateTime.Today.Month * 100) + DateTime.Today.Day;
 
@@ -81,6 +85,7 @@ namespace Tumblepip
             Build = BuildInfo.Load();
             Application.targetFrameRate = 60;
             _camera.Camera.backgroundColor = Palette.Background;
+            _scenery = Scenery.Create(_camera.Camera, Scenery.Place.Home);
             _root = _document.rootVisualElement;
             _root.styleSheets.Add(Resources.Load<StyleSheet>("Style"));
             _root.AddToClassList("root");
@@ -116,16 +121,27 @@ namespace Tumblepip
             ReadKeys();
             _session?.Update(Time.unscaledDeltaTime);
             FollowSession();
-            var shown = _session?.Game != null ? _session : UpdateDemo();
-            Draw(shown);
+            var hasBoard = _session?.Game != null && _screen.Stage != null;
+            _board.gameObject.SetActive(hasBoard);
+            if (hasBoard) Draw(_session);
             _screen.Refresh();
         }
 
         public void ShowHome()
         {
             StopSearching();
-            Show(new HomeScreen(this));
+            Show(new HomeScreen(this, !_wasHome));
+            _wasHome = true;
         }
+
+        /// <summary>The solo modes, or the introduction for someone who has never played.</summary>
+        public void ChooseMode()
+        {
+            if (Saved.KnowsRules) ShowModes();
+            else StartTutorial();
+        }
+
+        public void ShowModes() => Show(new ModesScreen(this));
 
         public void ShowHelp() => Show(new HelpScreen(this));
         public void ShowSettings() => Show(new SettingsScreen(this));
@@ -135,24 +151,18 @@ namespace Tumblepip
         public void ShowPuzzles() => Show(new PuzzlesScreen(this));
         public void ShowComputer() => Show(new ComputerScreen(this));
 
-        /// <summary>A new game, or the introduction for someone who has never played.</summary>
-        public void PlaySolo()
+        public void PlaySolo(GameMode mode)
         {
-            if (!Saved.KnowsRules)
-            {
-                StartTutorial();
-                return;
-            }
             Saved.SoloGame = null;
             var solo = new LocalSession(Saved.Name);
-            solo.StartGame(NewSeed());
+            solo.StartGame(NewSeed(), GameConfig.For(mode));
             Enter(solo, PlayKind.Solo);
         }
 
         public void ContinueSolo()
         {
             var game = Saved.SoloGame;
-            if (game == null) PlaySolo();
+            if (game == null) PlaySolo(GameMode.Endless);
             else Resume(game, PlayKind.Solo);
         }
 
@@ -198,12 +208,28 @@ namespace Tumblepip
 
         public void RetryPuzzle() => PlayPuzzle(PuzzleIndex);
 
+        /// <param name="level">From 1.</param>
+        public void PlayBlueprint(int level)
+        {
+            if (Blueprint?.Level != level) Blueprint = Blueprint.Create(level);
+            var session = new LocalSession(Saved.Name);
+            session.StartGame(Blueprint.Start());
+            Enter(session, PlayKind.Blueprint);
+        }
+
+        /// <summary>Goes on without solving this one.</summary>
+        public void SkipBlueprint()
+        {
+            Saved.BlueprintLevel = Mathf.Max(Saved.BlueprintLevel, Blueprint.Level + 1);
+            PlayBlueprint(Blueprint.Level + 1);
+        }
+
         public void PlayComputer()
         {
             var bots = new BotLevel[Saved.Opponents];
             for (var i = 0; i < bots.Length; i++) bots[i] = Saved.OpponentLevel;
             var session = new LocalSession(Saved.Name, bots);
-            session.StartGame(NewSeed());
+            session.StartGame(NewSeed(), GameConfig.For(Saved.OpponentMode));
             Enter(session, PlayKind.Computer);
         }
 
@@ -279,6 +305,9 @@ namespace Tumblepip
                 case PlayKind.Puzzle:
                     ShowPuzzles();
                     break;
+                case PlayKind.Blueprint:
+                    ShowModes();
+                    break;
                 case PlayKind.Computer:
                     ShowComputer();
                     break;
@@ -293,6 +322,19 @@ namespace Tumblepip
 
         public void Press(Direction direction) => _session?.Press(direction);
         public void Release() => _session?.Release();
+
+        /// <summary>Moves the Pip on the start screen.</summary>
+        public void SteerPip(Direction direction) => _scenery.Steer(direction);
+
+        public void PlayNote(int halfTones) => Sound(() => _sounds.Note(halfTones));
+        public void PlayKnock() => Sound(_sounds.Roll);
+
+        /// <summary>For an order that was done or missed.</summary>
+        public void PlayOrder(bool done) => Sound(() =>
+        {
+            if (done) _sounds.Match(5);
+            else _sounds.Over();
+        });
 
         private static uint NewSeed() => (uint)Environment.TickCount ^ (uint)Guid.NewGuid().GetHashCode();
 
@@ -328,6 +370,8 @@ namespace Tumblepip
             _screen = screen;
             _root.Clear();
             _root.Add(screen);
+            _scenery.Show(screen is HomeScreen ? Scenery.Place.Home
+                : screen.Stage != null ? Scenery.Place.Game : Scenery.Place.Page);
             screen.Refresh();
         }
 
@@ -368,7 +412,7 @@ namespace Tumblepip
             {
                 case PlayKind.Solo:
                     Saved.SoloGame = null;
-                    if (Saved.RecordSolo(game.Players[0].Score, game.Players[0].BestChain))
+                    if (Saved.RecordSolo(game.Players[0].Score, game.Players[0].BestChain, game.Config.Mode))
                         (_screen as PlayScreen)?.SetRecord();
                     break;
                 case PlayKind.Daily:
@@ -376,6 +420,10 @@ namespace Tumblepip
                     break;
                 case PlayKind.Puzzle when game.IsSolved:
                     Saved.MarkSolved(PuzzleIndex);
+                    break;
+                case PlayKind.Blueprint:
+                    Saved.BlueprintLevel = Mathf.Max(Saved.BlueprintLevel, Blueprint.Level + 1);
+                    if (game.Players[0].Moves <= Blueprint.Solution.Length) Saved.BlueprintStars++;
                     break;
                 case PlayKind.Tutorial:
                     Saved.KnowsRules = true;
@@ -408,29 +456,10 @@ namespace Tumblepip
             play();
         }
 
-        /// <summary>A Pip that wanders around behind the start screen.</summary>
-        private MatchSession UpdateDemo()
-        {
-            if (_demo == null || _demo.Phase != SessionPhase.Playing)
-            {
-                _demo = new LocalSession("");
-                _demo.StartGame(NewSeed(), new GameConfig { InitialDice = 16, SpawnTicks = 150 });
-            }
-            _demoMoveIn -= Time.unscaledDeltaTime;
-            if (_demoMoveIn <= 0)
-            {
-                _demoMoveIn = UnityEngine.Random.Range(0.35f, 0.8f);
-                _demo.Press(Directions.All[UnityEngine.Random.Range(0, 4)]);
-                _demo.Release();
-            }
-            _demo.Update(Time.unscaledDeltaTime);
-            return _demo;
-        }
-
         private void Draw(MatchSession session)
         {
             var game = session.Game;
-            var key = session == _demo ? -2 : session.LocalPlayerId;
+            var key = session.LocalPlayerId;
             if (key != _shownPlayer)
             {
                 _shownPlayer = key;
@@ -439,7 +468,7 @@ namespace Tumblepip
             _board.Show(game, session.LocalPlayerId, session.Fraction);
 
             var busy = game.PlayerById(session.LocalPlayerId)?.BusyTicks ?? 0;
-            if (busy > _lastBusy && session != _demo)
+            if (busy > _lastBusy)
             {
                 Sound(_sounds.Roll);
                 if (Saved.Vibration) Phone.Vibrate(8, 60);

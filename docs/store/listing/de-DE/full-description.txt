@@ -5,13 +5,17 @@ Bringe so viele Würfel nebeneinander, wie ihre Zahl zeigt: zwei 2er, drei 3er, 
 Doch aus dem Boden kommen immer neue Würfel, und immer schneller. Ist das Feld voll, ist das Spiel vorbei.
 
 • Leicht zu lernen mit einer spielbaren Einführung, aber schwer zu meistern
-• Spiele allein und schlage deinen Rekord
+• Endlos: Spiele allein und schlage deinen Rekord
+• Countdown: Starte mit einer Minute und gewinne mit jeder Kombination Zeit
+• Aufträge: Versenke rechtzeitig die verlangten Würfel
+• Bauplan: Rolle Würfel auf markierte Felder, mit immer neuen Levels
 • Tagesspiel: Alle starten mit den gleichen Würfeln und haben einen Versuch
 • 24 Rätsel ohne Zeitdruck
 • Spiele gegen den Computer in drei Schwierigkeiten
 • Bis zu vier Personen im selben WLAN, jede am eigenen Handy
 • Versus: Wer nach drei Minuten die meisten Punkte hat, gewinnt
-• Koop: Haltet das Feld gemeinsam frei
+• Revier: Versinkende Würfel färben das Feld, und die meisten Felder gewinnen
+• Koop: Haltet das Feld gemeinsam frei oder erfüllt zusammen Aufträge
 • Wische irgendwo auf dem Bildschirm oder nutze die Pfeiltasten
 • Keine Werbung, keine Käufe und kein Konto
 • Funktioniert offline

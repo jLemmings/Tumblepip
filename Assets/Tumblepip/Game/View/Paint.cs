@@ -11,10 +11,15 @@ namespace Tumblepip.View
         private static MaterialPropertyBlock _block;
         private static Material _surface;
         private static Material _die;
+        private static Material _flat;
 
         /// <summary>From Resources, because builds drop shaders that no asset uses.</summary>
         public static Material Surface =>
             _surface != null ? _surface : _surface = Resources.Load<Material>("Surface");
+
+        /// <summary>Without light and shadow.</summary>
+        public static Material Flat =>
+            _flat != null ? _flat : _flat = Resources.Load<Material>("Flat");
 
         public static Material Die
         {

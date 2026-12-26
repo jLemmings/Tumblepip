@@ -1,5 +1,6 @@
 using System;
 using Tumblepip.Domain;
+using Tumblepip.View;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -137,7 +138,7 @@ namespace Tumblepip.UI
             var ahead = new Vector2(d.Dx(), d.Dy());
             var side = new Vector2(-ahead.y, ahead.x);
             var painter = context.painter2D;
-            painter.fillColor = new Color(0.96f, 0.95f, 0.93f);
+            painter.fillColor = Palette.Ink;
             painter.BeginPath();
             painter.MoveTo(centre + (ahead * 10));
             painter.LineTo(centre - (ahead * 7) + (side * 11));

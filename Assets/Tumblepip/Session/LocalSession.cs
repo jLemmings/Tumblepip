@@ -40,7 +40,7 @@ namespace Tumblepip.Session
         {
             var ids = new List<int>();
             foreach (var seat in Seats) ids.Add(seat.Id);
-            StartGame(Game.Create(seed, ids, config ?? new GameConfig { Mode = Mode }));
+            StartGame(Game.Create(seed, ids, config ?? GameConfig.For(Mode)));
             foreach (var bot in _bots)
                 _thinking[bot.Key] = new Bot(bot.Key, bot.Value, seed + ((uint)bot.Key * 7919));
         }

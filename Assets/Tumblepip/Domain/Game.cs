@@ -13,12 +13,15 @@ namespace Tumblepip.Domain
     /// Each cell holds at most one die and one player. A player whose cell has
     /// a die stands on it; otherwise they are on the floor.
     /// </remarks>
-    public sealed class Game
+    public sealed partial class Game
     {
         public const int MaxPlayers = 4;
 
         /// <summary><see cref="HeightOf"/> of a die that is fully out.</summary>
         public const int FullHeight = 1000;
+
+        /// <summary>How long before a new die its cell is known. Shorter if dice come faster.</summary>
+        public const int WarningTicks = 45;
 
         private readonly SeededRandom _random;
         private readonly List<Die> _dice = new List<Die>();
@@ -37,10 +40,19 @@ namespace Tumblepip.Domain
         public IReadOnlyList<Player> Players => _players;
         public int Tick { get; private set; }
 
-        /// <summary>Dice arrive faster at higher levels of an endless game.</summary>
-        public int Level => Config.Mode == GameMode.Versus ? 1 : 1 + (Tick / Config.LevelTicks);
+        /// <summary>
+        /// Where the next die will rise, shortly before it does. Moving a die
+        /// there cancels it, and the wait for another one starts again.
+        /// </summary>
+        public (int X, int Y)? NextDie { get; private set; }
 
-        public int TicksRemaining => Math.Max(0, Config.VersusTicks - Tick);
+        public int TicksToNextDie => _spawnIn;
+
+        /// <summary>Dice arrive faster at higher levels of an endless game.</summary>
+        public int Level => Config.IsVersus ? 1 : 1 + (Tick / Config.LevelTicks);
+
+        public int TicksRemaining => Math.Max(0,
+            Config.Mode == GameMode.Countdown ? _clock : Config.VersusTicks - Tick);
 
         /// <summary>No die can be rolled or pushed any more.</summary>
         public bool IsBoardFull =>
@@ -49,18 +61,20 @@ namespace Tumblepip.Domain
         public bool IsOver => Config.Mode switch
         {
             GameMode.Puzzle => Config.MaxMoves > 0 && (_dice.Count == 0 || (IsWaiting && MovesLeft == 0)),
-            GameMode.Versus => IsBoardFull || TicksRemaining == 0,
+            GameMode.Blueprint => IsSolved,
+            GameMode.Versus or GameMode.Territory or GameMode.Countdown => IsBoardFull || TicksRemaining == 0,
             _ => IsBoardFull,
         };
 
-        /// <summary>A puzzle whose last dice are sinking or gone.</summary>
-        public bool IsSolved => Config.Mode == GameMode.Puzzle && Config.MaxMoves > 0
-            && _dice.All(d => d.Phase == DiePhase.Sinking);
+        /// <summary>A puzzle whose last dice are sinking or gone, or a blueprint with all goals reached.</summary>
+        public bool IsSolved => Config.Mode == GameMode.Blueprint
+            ? _goals.All(IsReached)
+            : Config.Mode == GameMode.Puzzle && Config.MaxMoves > 0 && _dice.All(d => d.Phase == DiePhase.Sinking);
 
         public int MovesLeft => Math.Max(0, Config.MaxMoves - _players.Sum(p => p.Moves));
 
         /// <summary>In a puzzle, time stands still until someone moves.</summary>
-        public bool IsWaiting => Config.Mode == GameMode.Puzzle && !IsSolved
+        public bool IsWaiting => Config.IsCalm && !IsSolved
             && _players.All(p => p.BusyTicks == 0) && _dice.All(d => d.Phase != DiePhase.Moving);
 
         public int TotalScore => _players.Sum(p => p.Score);
@@ -92,6 +106,7 @@ namespace Tumblepip.Domain
                 game.AddDie(x, y, DiePhase.Solid, 0);
             }
             game._spawnIn = game.SpawnInterval();
+            game.StartMode();
             return game;
         }
 
@@ -103,6 +118,7 @@ namespace Tumblepip.Domain
             game._players.AddRange(players);
             game._nextDieId = game._dice.Count == 0 ? 0 : game._dice.Max(d => d.Id) + 1;
             game._spawnIn = game.SpawnInterval();
+            game.StartMode();
             return game;
         }
 
@@ -136,7 +152,13 @@ namespace Tumblepip.Domain
         };
 
         /// <summary>For someone who left the game.</summary>
-        public void RemovePlayer(int id) => _players.RemoveAll(p => p.Id == id);
+        public void RemovePlayer(int id)
+        {
+            _players.RemoveAll(p => p.Id == id);
+            // Nobody could win with these cells any more, and the ID may be used again.
+            for (var i = 0; i < _owners.Length; i++)
+                if (_owners[i] == id + 1) _owners[i] = 0;
+        }
 
         /// <summary>Advances one tick. <paramref name="inputs"/> has the players who want to move.</summary>
         public List<DiceMatched> Step(IReadOnlyDictionary<int, Direction> inputs)
@@ -151,6 +173,7 @@ namespace Tumblepip.Domain
                 return matches;
             }
             Tick++;
+            AdvanceMode();
             AdvanceDice(matches);
             foreach (var p in _players)
                 if (p.BusyTicks > 0) p.BusyTicks--;
@@ -190,6 +213,11 @@ namespace Tumblepip.Domain
             if (!InBounds(x, y) || PlayerAt(x, y) != null) return;
             var under = DieAt(p.X, p.Y);
             var target = DieAt(x, y);
+            if (target != null && under != null && under.Phase == DiePhase.Solid && CanCrush(target))
+            {
+                _dice.Remove(target);
+                target = null;
+            }
 
             if (target == null)
             {
@@ -222,6 +250,9 @@ namespace Tumblepip.Domain
             }
         }
 
+        /// <summary>A new die that is at most half out disappears under one that rolls over it.</summary>
+        private bool CanCrush(Die d) => d.Phase == DiePhase.Rising && HeightOf(d) <= FullHeight / 2;
+
         private void StartMoving(Die d, int x, int y, Player by, bool rolled)
         {
             d.X = x;
@@ -244,6 +275,7 @@ namespace Tumblepip.Domain
         /// <summary>Looks for a match around a die that has just landed.</summary>
         private void Resolve(Die landed, List<DiceMatched> matches)
         {
+            if (Config.Mode == GameMode.Blueprint) return;
             List<Die> matched;
             int chain;
             if (landed.Top == 1)
@@ -277,8 +309,11 @@ namespace Tumblepip.Domain
                 player.Score += points;
                 player.BestChain = Math.Max(player.BestChain, chain);
             }
+            var before = player == null ? 0 : ScoreOf(player);
+            var seconds = ApplyMatch(player, landed.Top, matched, chain);
+            if (Config.Mode == GameMode.Territory && player != null) points = ScoreOf(player) - before;
             matches.Add(new DiceMatched(landed.MovedBy, landed.X, landed.Y,
-                matched.Select(d => d.Id).ToList(), chain, points));
+                matched.Select(d => d.Id).ToList(), chain, points, seconds));
         }
 
         /// <summary>Connected solid or sinking dice with the same number on top.</summary>
@@ -306,13 +341,22 @@ namespace Tumblepip.Domain
 
         private void Spawn()
         {
-            if (Config.SpawnTicks == 0 || --_spawnIn > 0) return;
+            if (Config.SpawnTicks == 0) return;
+            _spawnIn--;
+            var isCancelled = NextDie != null && DieAt(NextDie.Value.X, NextDie.Value.Y) != null;
+            if (_spawnIn <= WarningTicks && NextDie == null)
+                NextDie = TryPickEmptyCell(out var x, out var y) ? (x, y) : ((int, int)?)null;
+            if (_spawnIn > 0 && !isCancelled) return;
             _spawnIn = SpawnInterval();
-            if (TryPickEmptyCell(out var x, out var y)) AddDie(x, y, DiePhase.Rising, Config.RiseTicks);
+            if (NextDie != null && !isCancelled) AddDie(NextDie.Value.X, NextDie.Value.Y, DiePhase.Rising, Config.RiseTicks);
+            NextDie = null;
+            if (_extraDice > 0) _extraDice--;
         }
 
         private int SpawnInterval()
         {
+            // The first one comes from the interval that is already running.
+            if (_extraDice > 1) return PenaltyTicks;
             var ticks = Math.Max(Config.SpawnTicks - ((Level - 1) * 6), Config.SpawnTicks * 3 / 8);
             ticks = ticks * 2 / (Math.Max(1, _players.Count) + 1);
             // Refill quickly after a big clear.
@@ -341,10 +385,14 @@ namespace Tumblepip.Domain
             w.Write(Tick);
             w.Write(_nextDieId);
             w.Write(_spawnIn);
+            w.Write(NextDie.HasValue);
+            w.Write((byte)(NextDie?.X ?? 0));
+            w.Write((byte)(NextDie?.Y ?? 0));
             w.Write((byte)_players.Count);
             foreach (var p in _players) p.Write(w);
             w.Write((byte)_dice.Count);
             foreach (var d in _dice) d.Write(w);
+            WriteMode(w);
         }
 
         public static Game Read(BinaryReader r)
@@ -355,8 +403,12 @@ namespace Tumblepip.Domain
                 _nextDieId = r.ReadInt32(),
                 _spawnIn = r.ReadInt32(),
             };
+            var hasNext = r.ReadBoolean();
+            var next = (r.ReadByte(), r.ReadByte());
+            if (hasNext) game.NextDie = next;
             for (var n = r.ReadByte(); n > 0; n--) game._players.Add(Player.Read(r));
             for (var n = r.ReadByte(); n > 0; n--) game._dice.Add(Die.Read(r));
+            game.ReadMode(r);
             return game;
         }
     }

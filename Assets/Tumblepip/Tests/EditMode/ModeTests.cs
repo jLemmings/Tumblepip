@@ -84,10 +84,41 @@ namespace Tumblepip.Tests
             Assert.That(game.Tick, Is.EqualTo(0));
         }
 
-        private static int[] Duel(uint seed, params BotLevel[] levels)
+        [Test]
+        public void EveryBlueprintIsSolvedByItsSolutionAndNotBefore()
+        {
+            for (var level = 1; level <= 60; level++)
+            {
+                var blueprint = Blueprint.Create(level);
+                Assert.That(Blueprint.Create(level).Solution, Is.EqualTo(blueprint.Solution));
+                var session = new LocalSession("");
+                session.StartGame(blueprint.Start());
+                foreach (var letter in blueprint.Solution)
+                {
+                    Assert.That(session.Phase, Is.EqualTo(SessionPhase.Playing), $"level {level} is solved early");
+                    Move(session, Parse(letter), level % 3);
+                }
+                Assert.That(session.Phase, Is.EqualTo(SessionPhase.Over), $"level {level}");
+                Assert.That(session.Game.Players[0].Moves, Is.EqualTo(blueprint.Solution.Length));
+            }
+        }
+
+        [Test]
+        public void NothingSinksInABlueprint()
+        {
+            var game = Blueprint.Create(30).Start();
+            var random = new SeededRandom(3);
+            for (var i = 0; i < 3000 && !game.IsOver; i++)
+                game.Step(new Dictionary<int, Direction> { [0] = Directions.All[random.Next(4)] });
+            Assert.That(game.Dice.Count, Is.EqualTo(3));
+        }
+
+        private static int[] Duel(uint seed, params BotLevel[] levels) => Duel(GameMode.Versus, seed, levels);
+
+        private static int[] Duel(GameMode mode, uint seed, params BotLevel[] levels)
         {
             var game = Game.Create(seed, Enumerable.Range(0, levels.Length).ToArray(),
-                new GameConfig { Mode = GameMode.Versus });
+                GameConfig.For(mode));
             var runner = new MatchRunner(game);
             var bots = levels.Select((l, i) => new Bot(i, l, seed + (uint)i)).ToArray();
             while (!game.IsOver)
@@ -101,16 +132,17 @@ namespace Tumblepip.Tests
                 }
                 runner.Step();
             }
-            return game.Players.Select(p => p.Score).ToArray();
+            return game.Players.Select(game.ScoreOf).ToArray();
         }
 
-        [Test]
-        public void HarderComputerPlayersScoreMore()
+        [TestCase(GameMode.Versus)]
+        [TestCase(GameMode.Territory)]
+        public void HarderComputerPlayersScoreMore(GameMode mode)
         {
             var totals = new int[3];
             for (uint seed = 1; seed <= 12; seed++)
             {
-                var scores = Duel(seed, BotLevel.Easy, BotLevel.Medium, BotLevel.Hard);
+                var scores = Duel(mode, seed, BotLevel.Easy, BotLevel.Medium, BotLevel.Hard);
                 for (var i = 0; i < 3; i++) totals[i] += scores[i];
             }
             Assert.That(totals, Is.Ordered);

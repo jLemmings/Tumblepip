@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace Tumblepip.View
 {
-    /// <summary>Makes the rounded die and the texture with its six faces.</summary>
+    /// <summary>Makes the paper die and the texture with its six faces.</summary>
     public static class DieArt
     {
         public const float Half = 0.47f;
-        private const float Radius = 0.1f;
+        private const float Radius = 0.035f;
         private const int FacePixels = 256;
 
         // The way round of Orientation.Initial: 1 up, 2 north, 3 east.
@@ -87,6 +87,7 @@ namespace Tumblepip.View
                 filterMode = FilterMode.Trilinear,
                 anisoLevel = 4,
             };
+            var grain = new System.Random(1);
             var pixels = new Color[texture.width * texture.height];
             for (var face = 0; face < 6; face++)
             {
@@ -101,8 +102,11 @@ namespace Tumblepip.View
                         var coverage = 0f;
                         foreach (var dot in dots)
                             coverage = Mathf.Max(coverage, Mathf.Clamp01(((radius - Vector2.Distance(p, dot)) * FacePixels) + 0.5f));
+                        // A lighter edge where the paper is folded.
+                        var edge = Mathf.Min(Mathf.Min(p.x, 1 - p.x), Mathf.Min(p.y, 1 - p.y));
+                        var paper = Color.Lerp(background, Color.white, edge < 0.035f ? 0.45f : (float)grain.NextDouble() * 0.05f);
                         pixels[((((face / 3) * FacePixels) + y) * texture.width) + ((face % 3) * FacePixels) + x] =
-                            Color.Lerp(background, Palette.DiePip, coverage);
+                            Color.Lerp(paper, Palette.DiePip, coverage);
                     }
                 }
             }
@@ -111,7 +115,8 @@ namespace Tumblepip.View
             return texture;
         }
 
-        private static Vector2[] Dots(int number)
+        /// <summary>Where the dots of a number are, from 0 to 1.</summary>
+        public static Vector2[] Dots(int number)
         {
             const float low = 0.26f, mid = 0.5f, high = 0.74f;
             Vector2 a = new Vector2(low, low), b = new Vector2(high, high),
