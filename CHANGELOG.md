@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/jLemmings/Tumblepip/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* give the game a paper look and add new game modes ([8babf51](https://github.com/jLemmings/Tumblepip/commit/8babf511641da08fba7372a890a6abdc705a11b3))
+
 ## [0.2.0](https://github.com/jLemmings/Tumblepip/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
