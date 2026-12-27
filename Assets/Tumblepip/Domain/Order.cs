@@ -40,7 +40,9 @@ namespace Tumblepip.Domain
         internal static Order Read(BinaryReader r)
         {
             var order = new Order(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadUInt16(), r.ReadUInt16());
-            return order.Number >= 1 && order.Number <= 6 ? order : throw new FormatException("No such number.");
+            return order.Number >= 1 && order.Number <= 6 && order.Count > 0 && order.Ticks > 0
+                ? order
+                : throw new FormatException("Not a possible order.");
         }
     }
 

@@ -136,6 +136,9 @@ namespace Tumblepip.Session
         private const float PingSeconds = 1;
         private const float SilenceSeconds = 8;
 
+        /// <summary>Per frame, so that a flood can't stop the app. Usually there is one or two.</summary>
+        private const int MaxMessages = 100;
+
         private readonly Connection _connection;
         private float _sincePing;
         private float _silence;
@@ -156,13 +159,21 @@ namespace Tumblepip.Session
                 _sincePing = 0;
                 Send(Messages.Ping);
             }
-            var closed = _connection.IsClosed;
-            while (_connection.TryReceive(out var message))
+            var isClosed = _connection.IsClosed;
+            for (var i = 0; i < MaxMessages; i++)
             {
+                if (!_connection.TryReceive(out var message))
+                {
+                    // Only now, because the last messages may say why it closed.
+                    if (isClosed) IsLost = true;
+                    break;
+                }
                 _silence = 0;
-                if (!Messages.TryRead(message, read)) closed = true;
+                if (Messages.TryRead(message, read)) continue;
+                IsLost = true;
+                break;
             }
-            if (closed || _silence > SilenceSeconds) IsLost = true;
+            if (_silence > SilenceSeconds) IsLost = true;
         }
 
         public void Dispose() => _connection.Dispose();

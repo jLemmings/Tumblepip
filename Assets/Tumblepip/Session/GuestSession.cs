@@ -142,12 +142,15 @@ namespace Tumblepip.Session
                 case MessageType.State:
                     IsPaused = r.ReadBoolean();
                     _seats = Messages.ReadSeats(r);
-                    Game = Game.Read(r);
+                    var game = Game.Read(r);
+                    var matches = Messages.ReadMatches(r);
+                    // Nothing is shown unless all of it could be read.
+                    Game = game;
                     Mode = Game.Config.Mode;
                     Phase = Game.IsOver ? SessionPhase.Over : SessionPhase.Playing;
                     _sinceState = 0;
                     Reconnected();
-                    foreach (var match in Messages.ReadMatches(r)) RaiseMatched(match);
+                    foreach (var match in matches) RaiseMatched(match);
                     break;
             }
         }

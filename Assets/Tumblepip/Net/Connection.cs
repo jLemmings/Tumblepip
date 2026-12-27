@@ -18,10 +18,20 @@ namespace Tumblepip.Net
         /// <summary>About four seconds of a game for someone who stopped reading.</summary>
         private const int MaxWaiting = 120;
 
+        /// <summary>
+        /// Bytes that may wait for the main thread: about 20 seconds of a game.
+        /// Whoever sends more fills the memory of this phone.
+        /// </summary>
+        private const int MaxUnread = 1024 * 1024;
+
+        /// <summary>What a message costs in addition to its content.</summary>
+        private const int MessageCost = 64;
+
         private readonly TcpClient _client;
         private readonly ConcurrentQueue<byte[]> _received = new ConcurrentQueue<byte[]>();
         private readonly BlockingCollection<byte[]> _toSend = new BlockingCollection<byte[]>(MaxWaiting);
         private int _closed;
+        private int _unread;
 
         public Connection(TcpClient client)
         {
@@ -35,7 +45,12 @@ namespace Tumblepip.Net
         /// <summary>Messages may still be waiting after it closed.</summary>
         public bool IsClosed => Volatile.Read(ref _closed) != 0;
 
-        public bool TryReceive(out byte[] message) => _received.TryDequeue(out message);
+        public bool TryReceive(out byte[] message)
+        {
+            if (!_received.TryDequeue(out message)) return false;
+            Interlocked.Add(ref _unread, -(message.Length + MessageCost));
+            return true;
+        }
 
         public void Send(byte[] message)
         {
@@ -66,6 +81,7 @@ namespace Tumblepip.Net
                     if (length <= 0 || length > MaxMessage) break;
                     var message = reader.ReadBytes(length);
                     if (message.Length < length) break;
+                    if (Interlocked.Add(ref _unread, length + MessageCost) > MaxUnread) break;
                     _received.Enqueue(message);
                 }
             }

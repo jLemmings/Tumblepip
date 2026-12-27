@@ -68,6 +68,11 @@ namespace Tumblepip.Domain
         /// <summary>Time only passes while someone moves.</summary>
         public bool IsCalm => Mode == GameMode.Puzzle || Mode == GameMode.Blueprint;
 
+        /// <summary>For one that comes from the network or a saved game.</summary>
+        internal bool IsPossible(int maxSize) =>
+            Mode <= GameMode.Blueprint && Width > 0 && Width <= maxSize && Height > 0 && Height <= maxSize
+            && MoveTicks > 0 && RiseTicks > 0 && SinkTicks > 0 && LevelTicks > 0;
+
         internal void Write(BinaryWriter w)
         {
             w.Write((byte)Mode);

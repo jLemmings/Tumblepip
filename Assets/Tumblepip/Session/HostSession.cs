@@ -15,6 +15,9 @@ namespace Tumblepip.Session
         /// <summary>How long someone who lost the connection keeps their place.</summary>
         private const float KeepSeconds = 30;
 
+        /// <summary>How long a new connection has to say hello.</summary>
+        private const float HelloSeconds = 5;
+
         private readonly LanHost _host;
         private readonly string _name;
         private readonly List<Guest> _guests = new List<Guest>();
@@ -90,7 +93,8 @@ namespace Tumblepip.Session
                     continue;
                 }
                 guest.Link.Update(seconds, (type, r) => Read(guest, type, r));
-                if (guest.IsGone) Remove(guest);
+                if (guest.Id == null) guest.Unknown += Math.Min(seconds, 0.25f);
+                if (guest.IsGone || guest.Unknown > HelloSeconds) Remove(guest);
                 else if (guest.Link.IsLost) Lost(guest);
             }
             base.Update(seconds);
@@ -237,6 +241,9 @@ namespace Tumblepip.Session
             /// <summary>Null while the connection is lost.</summary>
             public Link Link;
             public float Away;
+
+            /// <summary>Seconds without a hello.</summary>
+            public float Unknown;
             public ulong Token;
 
             /// <summary>Null until they said hello.</summary>

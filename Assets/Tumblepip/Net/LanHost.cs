@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -10,6 +11,12 @@ namespace Tumblepip.Net
     /// <summary>Accepts players and answers phones that search for games.</summary>
     public sealed class LanHost : IDisposable
     {
+        /// <summary>
+        /// More than enough for three guests who connect again. Each one costs
+        /// two threads.
+        /// </summary>
+        private const int MaxConnections = 16;
+
         private readonly TcpListener _listener;
         private readonly UdpClient _search;
         private readonly ConcurrentQueue<Connection> _joined = new ConcurrentQueue<Connection>();
@@ -72,11 +79,21 @@ namespace Tumblepip.Net
 
         private void AcceptLoop()
         {
+            var open = new List<Connection>();
             while (!_disposed)
             {
                 try
                 {
-                    _joined.Enqueue(new Connection(_listener.AcceptTcpClient()));
+                    var client = _listener.AcceptTcpClient();
+                    open.RemoveAll(c => c.IsClosed);
+                    if (open.Count >= MaxConnections)
+                    {
+                        client.Close();
+                        continue;
+                    }
+                    var connection = new Connection(client);
+                    open.Add(connection);
+                    _joined.Enqueue(connection);
                 }
                 catch (Exception e) when (e is SocketException || e is ObjectDisposedException
                     || e is InvalidOperationException)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Tumblepip.Domain;
@@ -240,6 +241,47 @@ namespace Tumblepip.Tests
                 second.Game.Step(Nothing);
             }
             Assert.That(SavedGame.Write(second.Game), Is.EqualTo(SavedGame.Write(first.Game)));
+        }
+
+        [Test]
+        public void ImpossibleGamesAreRefused([Values] GameMode mode)
+        {
+            var random = new Random(1);
+            var die = new Die(0, 1, 1, Orientation.Initial);
+            var game = mode == GameMode.Blueprint
+                ? Game.FromBlueprint(4, 4, new[] { die }, new Player(0, 1, 1), new[] { new Goal(2, 2, 3) })
+                : Game.Create(1, new[] { 0, 1 }, GameConfig.For(mode));
+            var stream = new MemoryStream();
+            game.Write(new BinaryWriter(stream));
+            var good = stream.ToArray();
+            Assert.That(Game.Read(new BinaryReader(new MemoryStream(good))).Dice, Has.Count.EqualTo(game.Dice.Count));
+            var refused = 0;
+            for (var i = 0; i < 4000; i++)
+            {
+                var bad = (byte[])good.Clone();
+                for (var n = random.Next(1, 4); n > 0; n--) bad[random.Next(bad.Length)] = (byte)random.Next(256);
+                Game read;
+                try
+                {
+                    read = Game.Read(new BinaryReader(new MemoryStream(bad)));
+                }
+                catch (Exception e) when (e is IOException || e is FormatException)
+                {
+                    refused++;
+                    continue;
+                }
+                // Whatever is accepted must be safe to show.
+                Assert.That(read.Config.Width * read.Config.Height, Is.InRange(1, 256));
+                Assert.That(read.Level, Is.GreaterThan(0));
+                Assert.That(read.IsOver || read.TicksRemaining >= 0, Is.True);
+                foreach (var d in read.Dice)
+                {
+                    Assert.That(d.X < read.Config.Width && d.Y < read.Config.Height, Is.True);
+                    Assert.That(d.Top, Is.InRange(1, 6));
+                }
+                foreach (var p in read.Players) Assert.That(p.X < read.Config.Width && p.Y < read.Config.Height, Is.True);
+            }
+            Assert.That(refused, Is.GreaterThan(500));
         }
 
         [Test]

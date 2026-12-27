@@ -26,6 +26,9 @@ namespace Tumblepip.Net
     {
         private static readonly TimeSpan Forget = TimeSpan.FromSeconds(4);
 
+        /// <summary>Anything on the network can claim to be a game.</summary>
+        private const int MaxGames = 32;
+
         private readonly UdpClient _udp;
         private readonly List<IPEndPoint> _targets;
         private readonly ConcurrentDictionary<string, FoundGame> _found =
@@ -102,6 +105,9 @@ namespace Tumblepip.Net
                     var data = _udp.Receive(ref from);
                     if (!Advert.TryRead(data, out var advert, out var port)) continue;
                     var endPoint = new IPEndPoint(from.Address, port);
+                    foreach (var old in _found.Where(g => DateTime.UtcNow - g.Value.SeenAt >= Forget).ToList())
+                        _found.TryRemove(old.Key, out _);
+                    if (_found.Count >= MaxGames && !_found.ContainsKey(endPoint.ToString())) continue;
                     _found[endPoint.ToString()] = new FoundGame(endPoint, advert);
                 }
                 catch (Exception e) when (e is SocketException || e is ObjectDisposedException)

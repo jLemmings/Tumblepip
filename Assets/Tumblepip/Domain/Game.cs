@@ -17,6 +17,9 @@ namespace Tumblepip.Domain
     {
         public const int MaxPlayers = 4;
 
+        /// <summary>Larger boards from the network or a saved game are refused.</summary>
+        private const int MaxSize = 16;
+
         /// <summary><see cref="HeightOf"/> of a die that is fully out.</summary>
         public const int FullHeight = 1000;
 
@@ -395,6 +398,10 @@ namespace Tumblepip.Domain
             WriteMode(w);
         }
 
+        /// <summary>
+        /// Throws an <see cref="IOException"/> or a <see cref="FormatException"/>
+        /// if no real game can look like this.
+        /// </summary>
         public static Game Read(BinaryReader r)
         {
             var game = new Game(GameConfig.Read(r), r.ReadUInt32())
@@ -409,7 +416,19 @@ namespace Tumblepip.Domain
             for (var n = r.ReadByte(); n > 0; n--) game._players.Add(Player.Read(r));
             for (var n = r.ReadByte(); n > 0; n--) game._dice.Add(Die.Read(r));
             game.ReadMode(r);
+            if (!game.IsPossible()) throw new FormatException("Not a possible game.");
             return game;
         }
+
+        private bool IsPossible() =>
+            Config.IsPossible(MaxSize) && Tick >= 0
+            && (NextDie == null || InBounds(NextDie.Value.X, NextDie.Value.Y))
+            && _players.Count <= MaxPlayers && _players.Select(p => p.Id).Distinct().Count() == _players.Count
+            && _players.All(p => p.Id < MaxPlayers && InBounds(p.X, p.Y) && p.Heading <= Direction.West)
+            && _dice.Count <= Config.Width * Config.Height
+            && _dice.All(d => InBounds(d.X, d.Y) && d.Heading <= Direction.West && d.Phase <= DiePhase.Sinking
+                && Orientation.All.Contains(d.Orientation))
+            && _goals.All(g => InBounds(g.X, g.Y))
+            && _owners.All(o => o <= MaxPlayers);
     }
 }

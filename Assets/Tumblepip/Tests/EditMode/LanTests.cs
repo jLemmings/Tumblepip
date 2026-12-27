@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using NUnit.Framework;
 using Tumblepip.Domain;
@@ -288,6 +290,45 @@ namespace Tumblepip.Tests
             stranger.Send(new byte[] { 0 });
             Until(() => stranger.IsClosed, "disconnecting");
             Assert.That(guest.Phase, Is.EqualTo(SessionPhase.Playing));
+        }
+
+        [Test]
+        public void AFloodOnlyDisconnectsTheSender()
+        {
+            var guest = JoinAndStart();
+            using var line = new TcpClient();
+            line.Connect(IPAddress.Loopback, _lan.Port);
+            line.SendTimeout = 2000;
+            // One long ping after another, while the host's screen doesn't get to read them.
+            var ping = new byte[4 + 16384];
+            BitConverter.GetBytes(16384).CopyTo(ping, 0);
+            ping[4] = 7;
+            Assert.Throws<IOException>(() =>
+            {
+                for (var i = 0; i < 6400; i++) line.GetStream().Write(ping, 0, ping.Length);
+            }, "100 MB were accepted");
+            for (var i = 0; i < 20; i++) _host.Update(0.01f);
+            Assert.That(guest.Phase, Is.EqualTo(SessionPhase.Playing));
+            Assert.That(_host.Seats, Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public void SilentConnectionsAreLimitedAndMakeRoomAgain()
+        {
+            var silent = Enumerable.Range(0, 40).Select(_ => Connect()).ToList();
+            _open.AddRange(silent);
+            Until(() => silent.Count(c => c.IsClosed) == 24, "refusing most of them");
+            // They ping, but never say who they are.
+            var clock = Stopwatch.StartNew();
+            while (silent.Any(c => !c.IsClosed) && clock.ElapsedMilliseconds < 5000)
+            {
+                foreach (var c in silent) c.Send(new byte[] { 7 });
+                _host.Update(0.05f);
+                Thread.Sleep(2);
+            }
+            Assert.That(silent.All(c => c.IsClosed), Is.True);
+            var ben = Join("Ben");
+            Until(() => ben.Phase == SessionPhase.Lobby, "joining afterwards");
         }
 
         [Test]

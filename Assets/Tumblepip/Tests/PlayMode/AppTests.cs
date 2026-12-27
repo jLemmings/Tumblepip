@@ -420,8 +420,13 @@ namespace Tumblepip.Tests
             }
             var pip = GameObject.Find("Pip 0").transform.parent;
             var x = pip.localPosition.x;
-            _app.SteerPip(x < 0 ? Direction.East : Direction.West);
-            yield return Until(() => Mathf.Abs(pip.localPosition.x - x) > 0.05f, "Pip walking");
+            yield return Until(() =>
+            {
+                // Again and again, because Pip finishes a step of its own first.
+                // It starts near the right end, so there is room in the west.
+                _app.SteerPip(Direction.West);
+                return pip.localPosition.x < x - 0.2f;
+            }, "Pip walking");
         }
 
         [UnityTest]
