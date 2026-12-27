@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/jLemmings/Tumblepip/compare/v0.3.1...v0.4.0) (2026-12-27)
+
+
+### Features
+
+* add 36 puzzles, coins, a shop with skins and a choice of controls ([665175f](https://github.com/jLemmings/Tumblepip/commit/665175fceea89cd11510b401c5c8cf50c0d84c1e))
+
+
+### Bug Fixes
+
+* completed text ([96b9841](https://github.com/jLemmings/Tumblepip/commit/96b98419e8a8a07e9bbb1fd60bea478a56a50211))
+* protect Wi-Fi games from floods and damaged data ([176a4d1](https://github.com/jLemmings/Tumblepip/commit/176a4d1ccc581b0de981b54d55ffa3fce2b68ee2))
+
 ## [0.3.1](https://github.com/jLemmings/Tumblepip/compare/v0.3.0...v0.3.1) (2026-12-27)
 
 
