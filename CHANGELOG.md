@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/jLemmings/Tumblepip/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* closed test ([3078935](https://github.com/jLemmings/Tumblepip/commit/307893551d748fd942481be5bdd7012d7ce8f556))
+
 ## [0.3.0](https://github.com/jLemmings/Tumblepip/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 
