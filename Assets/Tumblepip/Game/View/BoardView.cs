@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Tumblepip.Domain;
+using Tumblepip.Session;
 using UnityEngine;
 
 namespace Tumblepip.View
@@ -24,6 +25,7 @@ namespace Tumblepip.View
         private Transform _nextFill;
         private int _width;
         private int _height;
+        private IReadOnlyList<Seat> _seats;
 
         public static Vector3 CellToWorld(GameConfig config, int x, int y) =>
             new Vector3(x - ((config.Width - 1) / 2f), 0, ((config.Height - 1) / 2f) - y);
@@ -35,8 +37,10 @@ namespace Tumblepip.View
             _pips.Clear();
         }
 
-        public void Show(Game game, int localPlayerId, float fraction)
+        /// <param name="seats">Who wears what. Without them, everyone looks plain.</param>
+        public void Show(Game game, int localPlayerId, float fraction, IReadOnlyList<Seat> seats = null)
         {
+            _seats = seats;
             BuildPlatform(game.Config);
             ShowOwners(game);
             ShowGoals(game);
@@ -105,7 +109,7 @@ namespace Tumblepip.View
             for (var i = 0; i < _goals.Count; i++)
             {
                 var color = Palette.Face(game.Goals[i].Number);
-                var glow = game.IsReached(game.Goals[i]) ? 0.9f + (0.3f * Mathf.Sin(Time.time * 6)) : 0;
+                var glow = game.IsSolved ? 0.9f + (0.3f * Mathf.Sin(Time.time * 6)) : 0;
                 Paint.Glow(_goals[i], color, color * glow);
             }
         }
@@ -263,7 +267,7 @@ namespace Tumblepip.View
             {
                 _seen.Add(player.Id);
                 if (!_pips.TryGetValue(player.Id, out var pip))
-                    _pips[player.Id] = pip = PipView.Create(transform, player.Id, player.Id == localPlayerId);
+                    _pips[player.Id] = pip = PipView.Create(transform, player.Id, player.Id == localPlayerId, LookOf(player.Id));
 
                 var cell = CellToWorld(game.Config, player.X, player.Y);
                 var under = game.DieAt(player.X, player.Y);
@@ -293,6 +297,13 @@ namespace Tumblepip.View
                 Destroy(_pips[id].gameObject);
                 _pips.Remove(id);
             }
+        }
+
+        private Look LookOf(int playerId)
+        {
+            foreach (var seat in _seats ?? System.Array.Empty<Seat>())
+                if (seat.Id == playerId) return seat.Look;
+            return default;
         }
 
         private static float SurfaceOf(Game game, Die die, float fraction) =>

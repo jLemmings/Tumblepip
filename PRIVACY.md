@@ -1,13 +1,13 @@
 # Privacy policy for Tumblepip
 
-Last updated: 26 December 2026
+Last updated: 27 December 2026
 
 Tumblepip has no account, no ads and no tracking. We don't collect any data about you.
 
-- **Saved on your device only:** your settings, your results, unfinished games and the player name you type in. If you have turned on backups in Android, Google may include them in your device's backup. That backup belongs to your Google account and is covered by [Google's privacy policy](https://policies.google.com/privacy).
-- **Playing with friends** uses your local Wi-Fi. The phones talk directly to each other, without a server on the internet. The other players see the name you typed in, and the phones exchange their network addresses and your moves. This isn't encrypted, so don't use a name you want to keep private. Nothing of it is kept after the game.
+- **Saved on your device only:** your settings, your results, your garden, unfinished games and the player name you type in. If you have turned on backups in Android, Google may include them in your device's backup. That backup belongs to your Google account and is covered by [Google's privacy policy](https://policies.google.com/privacy).
+- **Playing with friends** uses your local Wi-Fi. The phones talk directly to each other, without a server on the internet. The other players see the name you typed in and what your Pip wears, and the phones exchange their network addresses and your moves. This isn't encrypted, so don't use a name you want to keep private. Nothing of it is kept after the game.
 
-- **Sharing a result** only happens when you tap Share. You choose the app, and it gets one line of text with the date and your score.
+- **Sharing a result or a challenge** only happens when you tap the button for it. You choose the app, and it gets a short text with your score and either the date or a code. The code contains the game mode, which dice to use and your score, but nothing about you. A challenge also has a link to Tumblepip on Google Play.
 
 ## Permissions
 

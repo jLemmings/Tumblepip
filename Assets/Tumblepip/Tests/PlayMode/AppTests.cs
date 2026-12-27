@@ -145,7 +145,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator EveryPageOpensAndCloses()
         {
-            foreach (var page in new[] { "play", "how", "settings", "together", "daily", "puzzles", "computer" })
+            foreach (var page in new[] { "play", "how", "settings", "together", "daily", "puzzles", "computer", "garden" })
             {
                 Click(page);
                 yield return Until(() => Has("back"), page);
@@ -162,13 +162,16 @@ namespace Tumblepip.Tests
             _saved.RecordSolo(12345, 12);
             yield return Launch();
             yield return CheckGerman("start");
-            foreach (var page in new[] { "play", "how", "settings", "daily", "puzzles", "computer", "together" })
+            foreach (var page in new[] { "play", "how", "settings", "daily", "puzzles", "computer", "garden", "together" })
             {
                 Click(page);
                 yield return CheckGerman(page);
                 if (page == "together") break;
                 Click("back");
             }
+            Click("challenge");
+            yield return CheckGerman("challenge");
+            Click("back");
             Click("host");
             yield return Until(() => Has("add-bot"), "the lobby");
             Click("add-bot");
@@ -286,6 +289,8 @@ namespace Tumblepip.Tests
                     if (session.IsReached) break;
                 }
                 yield return Until(() => session.IsReached, $"lesson {lesson + 1}");
+                yield return Until(() => Has("celebration"), "the celebration");
+                Assert.That(Root.Query<Label>().ToList().Any(l => l.text == "Correct!"), Is.True);
                 yield return Until(() => session.Lesson > lesson || session.Phase == SessionPhase.Over, "the next lesson");
             }
             yield return null;
@@ -345,9 +350,15 @@ namespace Tumblepip.Tests
                 yield return Until(() => _app.Session.Game.IsWaiting, "waiting");
                 _app.Press(Directions.All["NESW".IndexOf(letter)]);
                 _app.Release();
+                // No hints on the way.
+                Assert.That(Has("celebration") || Root.Q(className: "popup") != null, Is.False);
                 yield return Until(() => !_app.Session.Game.IsWaiting, "moving");
             }
+            // First a sign that it was right, then the result.
+            yield return Until(() => Has("celebration"), "the celebration");
+            Assert.That(Has("next"), Is.False);
             yield return Until(() => Has("next"), "the result");
+            Assert.That(_saved.Seeds, Is.EqualTo(Puzzle.All[0].Start().Dice.Count));
             Assert.That(_saved.SolvedPuzzles, Is.EquivalentTo(new[] { 0 }));
             Click("next");
             yield return Until(() => _app.PuzzleIndex == 1 && Has("pause") && !Has("next"), "the next puzzle");
@@ -389,6 +400,7 @@ namespace Tumblepip.Tests
             }
             yield return Until(() => Has("next"), "the result");
             Assert.That((_saved.BlueprintLevel, _saved.BlueprintStars), Is.EqualTo((2, 1)));
+            Assert.That((_saved.BlueprintsSolved, _saved.Seeds), Is.EqualTo((1, Garden.BlueprintSeeds)));
             Click("next");
             yield return Until(() => _app.Blueprint.Level == 2 && Has("pause") && !Has("next"), "the next level");
             Click("pause");
@@ -396,6 +408,71 @@ namespace Tumblepip.Tests
             Click("skip");
             yield return Until(() => _app.Blueprint.Level == 3, "the level after that");
             Assert.That((_saved.BlueprintLevel, _saved.BlueprintStars), Is.EqualTo((3, 1)));
+        }
+
+        [UnityTest]
+        public IEnumerator AFriendsChallengeStartsTheSameDice()
+        {
+            var challenge = new Challenge(GameMode.Countdown, 77, 3);
+            Click("together");
+            Click("challenge");
+            Assert.That(Root.Q<Button>("start").enabledSelf, Is.False);
+            Root.Q<TextField>("code").value = "PIP-123-456-789";
+            Assert.That(Root.Q<Button>("start").enabledSelf, Is.False);
+            GUIUtility.systemCopyBuffer = "Try this: " + challenge.Code;
+            Click("paste");
+            Click("start");
+            yield return Until(() => Has("pause"), "the game");
+            Assert.That(_app.Session.Mode, Is.EqualTo(GameMode.Countdown));
+            Assert.That(_app.Session.Game.Dice.Take(5).Select(d => (d.X, d.Y)), Is.EqualTo(challenge.Start().Dice.Take(5).Select(d => (d.X, d.Y))));
+            Assert.That(Root.Q<Label>(className: "status").text, Does.Contain("Beat 3"));
+
+            // The target is still there after a restart.
+            _app.LeaveSession("");
+            yield return Launch();
+            Click("continue");
+            yield return Until(() => Has("resume"), "the game, paused");
+            Click("resume");
+            var session = _app.Session;
+            // Winning takes too long here.
+            typeof(Player).GetProperty("Score").SetValue(session.Game.Players[0], 5);
+            yield return null;
+            for (var i = 0; i < 100000 && session.Phase == SessionPhase.Playing; i++) session.Update(0.1f);
+            yield return Until(() => Has("share"), "the result");
+            Assert.That(Root.Query<Label>().ToList().Any(l => l.text == "Challenge won!"), Is.True);
+            Click("share");
+            Assert.That(Challenge.TryFind(GUIUtility.systemCopyBuffer, out var sent), Is.True);
+            Assert.That((sent.Mode, sent.Number, sent.Score), Is.EqualTo((GameMode.Countdown, (ushort)77, 5)));
+            Click("again");
+            yield return Until(() => _app.Session != session && Has("pause"), "another try");
+            Assert.That(_app.Challenge?.Code, Is.EqualTo(challenge.Code));
+        }
+
+        [UnityTest]
+        public IEnumerator TheGardenGrowsAndPipDressesUp()
+        {
+            Assert.That(_app.HasNewInGarden, Is.False);
+            Click("garden");
+            Click("hat-1");
+            Assert.That(_saved.Look.Hat, Is.EqualTo(Hat.None), "still locked");
+            Click("back");
+            _saved.AddSeeds(1500, 5);
+            yield return Launch();
+            Assert.That(_app.HasNewInGarden, Is.True);
+            Assert.That(GameObject.Find("Garden").transform.childCount, Is.EqualTo(Garden.Plants.Count));
+            Click("garden");
+            foreach (var hat in new[] { Hat.Acorn, Hat.Party, Hat.TopHat })
+            {
+                Click($"hat-{(int)hat}");
+                yield return null;
+                Assert.That(_saved.Look.Hat, Is.EqualTo(hat));
+            }
+            Click("leaves-1");
+            Click("back");
+            Assert.That(_app.HasNewInGarden, Is.False);
+            Play();
+            yield return Until(() => Has("pause"), "the game");
+            Assert.That(_app.Session.Seats[0].Look, Is.EqualTo(new Look(Hat.TopHat, Leaves.Autumn)));
         }
 
         [UnityTest]

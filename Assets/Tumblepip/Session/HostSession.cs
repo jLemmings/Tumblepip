@@ -20,6 +20,7 @@ namespace Tumblepip.Session
 
         private readonly LanHost _host;
         private readonly string _name;
+        private Look _look;
         private readonly List<Guest> _guests = new List<Guest>();
         private List<Seat> _seats = new List<Seat>();
 
@@ -34,6 +35,12 @@ namespace Tumblepip.Session
         public override IReadOnlyList<Seat> Seats => _seats;
         public int Port => _host.Port;
         public bool CanStart => _seats.Count >= 2 && Phase != SessionPhase.Playing;
+
+        public override void Wear(Look look)
+        {
+            _look = look;
+            RosterChanged();
+        }
 
         public void SetMode(GameMode mode)
         {
@@ -128,6 +135,7 @@ namespace Tumblepip.Session
                     }
                     var name = PlayerName.Clean(r.ReadString());
                     var token = r.ReadUInt64();
+                    var look = Look.FromByte(r.ReadByte());
                     var known = token == 0 ? null : _guests.Find(g => g.Id != null && g.Token == token);
                     if (known != null) Return(known, guest);
                     else if (Phase != SessionPhase.Lobby) Refuse(guest, CloseReason.AlreadyPlaying);
@@ -136,6 +144,7 @@ namespace Tumblepip.Session
                     {
                         guest.Name = name;
                         guest.Token = NewToken();
+                        guest.Look = look;
                         guest.Id = FreeId();
                         RosterChanged();
                     }
@@ -214,9 +223,9 @@ namespace Tumblepip.Session
 
         private void RosterChanged()
         {
-            _seats = _guests.Where(g => g.Id != null).Select(g => new Seat(g.Id.Value, g.Name, g.Link == null))
+            _seats = _guests.Where(g => g.Id != null).Select(g => new Seat(g.Id.Value, g.Name, g.Link == null, g.Look))
                 .Concat(Bots.Keys.Select(id => new Seat(id, BotName(id))))
-                .Prepend(new Seat(0, _name)).OrderBy(s => s.Id).ToList();
+                .Prepend(new Seat(0, _name, false, _look)).OrderBy(s => s.Id).ToList();
             if (Phase != SessionPhase.Lobby) return;
             _host.Advertise(_seats.Count < Game.MaxPlayers ? new Advert(_name, _seats.Count) : null);
             SendLobby();
@@ -249,6 +258,7 @@ namespace Tumblepip.Session
             /// <summary>Null until they said hello.</summary>
             public int? Id;
             public string Name;
+            public Look Look;
 
             /// <summary>Left or was refused.</summary>
             public bool IsGone;

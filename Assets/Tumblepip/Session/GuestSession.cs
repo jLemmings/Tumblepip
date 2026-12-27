@@ -17,6 +17,7 @@ namespace Tumblepip.Session
 
         private readonly string _name;
         private readonly IPEndPoint _host;
+        private readonly Look _look;
         private Link _link;
         private Task<Connection> _connecting;
         private ulong _token;
@@ -26,12 +27,13 @@ namespace Tumblepip.Session
         private float _sinceState;
 
         /// <param name="host">Where to connect again after losing the connection. Null gives up at once.</param>
-        public GuestSession(string name, Connection connection, IPEndPoint host = null)
+        public GuestSession(string name, Connection connection, IPEndPoint host = null, Look look = default)
         {
             _name = PlayerName.Clean(name);
             _host = host;
+            _look = look;
             _link = new Link(connection);
-            _link.Send(Messages.Hello(_name, 0));
+            _link.Send(Messages.Hello(_name, 0, _look));
             Phase = SessionPhase.Joining;
         }
 
@@ -100,7 +102,7 @@ namespace Tumblepip.Session
             _connecting = null;
             if (connection == null) return;
             _link = new Link(connection);
-            _link.Send(Messages.Hello(_name, _token));
+            _link.Send(Messages.Hello(_name, _token, _look));
         }
 
         private void Reconnected()

@@ -35,6 +35,21 @@ namespace Tumblepip.Tests
             _open.Clear();
         }
 
+        [Test]
+        public void EveryoneSeesWhatTheOthersWear()
+        {
+            Look anna = new Look(Hat.Crown, Leaves.Gold), ben = new Look(Hat.Straw, Leaves.Blossom);
+            _host.Wear(anna);
+            var guest = new GuestSession("Ben", Connect(), null, ben);
+            _open.Add(guest);
+            Until(() => guest.Phase == SessionPhase.Lobby && guest.Seats.Count == 2, "joining");
+            foreach (var seats in new[] { _host.Seats, guest.Seats })
+                Assert.That(seats.Select(s => s.Look), Is.EqualTo(new[] { anna, ben }));
+            _host.StartGame(1);
+            Until(() => guest.Phase == SessionPhase.Playing, "starting");
+            Assert.That(guest.Seats.Select(s => s.Look), Is.EqualTo(new[] { anna, ben }));
+        }
+
         private Connection Connect()
         {
             var connection = Lan.Connect(new IPEndPoint(IPAddress.Loopback, _lan.Port)).Result;

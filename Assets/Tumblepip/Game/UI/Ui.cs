@@ -1,5 +1,6 @@
 using System;
 using Tumblepip.Domain;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Tumblepip.UI
@@ -46,6 +47,13 @@ namespace Tumblepip.UI
         {
             var seconds = (ticks + GameConfig.TicksPerSecond - 1) / GameConfig.TicksPerSecond;
             return $"{seconds / 60}:{seconds % 60:00}";
+        }
+
+        /// <summary>A size that goes from 0 to 1, a bit too far, and back.</summary>
+        public static float Arrival(float seconds)
+        {
+            var t = Mathf.Clamp01(seconds / 0.4f) - 1;
+            return 1 + (2.7f * t * t * t) + (1.7f * t * t);
         }
 
         private static void AddClasses(VisualElement element, string classes)

@@ -83,6 +83,44 @@ namespace Tumblepip.Device
             set => Set(() => PlayerPrefs.SetInt(_prefix + "blueprint_stars", value));
         }
 
+        /// <summary>New ones, not counting those that were skipped.</summary>
+        public int BlueprintsSolved
+        {
+            get => PlayerPrefs.GetInt(_prefix + "blueprints_solved", BlueprintStars);
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "blueprints_solved", value));
+        }
+
+        /// <summary>One for every die that was ever sunk.</summary>
+        public int Seeds => PlayerPrefs.GetInt(_prefix + "seeds", 0);
+
+        public void AddSeeds(int seeds, int chain) => Set(() =>
+        {
+            PlayerPrefs.SetInt(_prefix + "seeds", Seeds + seeds);
+            PlayerPrefs.SetInt(_prefix + "best_chain", Mathf.Max(chain, BestChain));
+        });
+
+        public Progress Progress => new Progress(Seeds, BestChain, SolvedPuzzles.Count, BlueprintsSolved);
+
+        /// <summary>How much was unlocked when the player last looked at the garden.</summary>
+        public int GardenSeen
+        {
+            get => PlayerPrefs.GetInt(_prefix + "garden_seen", Garden.CountUnlocked(default));
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "garden_seen", value));
+        }
+
+        public Look Look
+        {
+            get => Look.FromByte((byte)PlayerPrefs.GetInt(_prefix + "look", 0));
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "look", value.ToByte()));
+        }
+
+        /// <summary>The dice of the unfinished solo game, with the score to beat.</summary>
+        public Challenge? SoloChallenge
+        {
+            get => Challenge.TryFind(PlayerPrefs.GetString(_prefix + "solo_challenge", ""), out var found) ? found : (Challenge?)null;
+            set => Set(() => PlayerPrefs.SetString(_prefix + "solo_challenge", value?.Code ?? ""));
+        }
+
         /// <summary>Whether the introduction was played or skipped, or isn't needed.</summary>
         public bool KnowsRules
         {
@@ -161,6 +199,7 @@ namespace Tumblepip.Device
                 "name", "sound", "vibration", "buttons", "best_score", "best_chain", "knows_rules", "solo_game",
                 "daily_day", "daily_game", "daily_score", "daily_chain", "puzzles", "opponents", "opponent_level",
                 "opponent_mode", "best_countdown", "best_orders", "blueprint_level", "blueprint_stars",
+                "blueprints_solved", "seeds", "garden_seen", "look", "solo_challenge",
             })
                 PlayerPrefs.DeleteKey(_prefix + key);
         }

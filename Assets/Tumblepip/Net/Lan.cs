@@ -13,7 +13,7 @@ namespace Tumblepip.Net
         public const int SearchPort = 47871;
 
         /// <summary>Raise it when the messages, snapshots or rules change. Also used for saved games.</summary>
-        public const byte Version = 5;
+        public const byte Version = 6;
 
         /// <summary>Addresses of this device that others on the network can reach.</summary>
         public static List<IPAddress> OwnAddresses()

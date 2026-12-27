@@ -10,6 +10,8 @@ But new dice keep rising from the floor, faster and faster. When the board is fu
 • Orders: sink the dice that are asked for before time runs out
 • Blueprint: roll dice onto marked cells, with new levels that never run out
 • Daily game: everyone starts with the same dice and has one try
+• Challenge a friend anywhere: send a short code with the same dice and a score to beat
+• Every die you sink makes your garden grow and unlocks hats and leaves for Pip
 • 24 puzzles without time pressure
 • Play against the computer in three difficulties
 • Up to four players on the same Wi-Fi, each on their own phone

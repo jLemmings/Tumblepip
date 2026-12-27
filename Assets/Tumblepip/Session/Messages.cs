@@ -32,11 +32,12 @@ namespace Tumblepip.Session
         public static readonly byte[] Leave = Build(MessageType.Leave, w => { });
 
         /// <param name="token">From the lobby message, to get one's place back. 0 for someone new.</param>
-        public static byte[] Hello(string name, ulong token) => Build(MessageType.Hello, w =>
+        public static byte[] Hello(string name, ulong token, Look look) => Build(MessageType.Hello, w =>
         {
             w.Write(Lan.Version);
             w.Write(name);
             w.Write(token);
+            w.Write(look.ToByte());
         });
 
         public static byte[] Press(Direction d) => Build(MessageType.Press, w => w.Write((byte)d));
@@ -90,7 +91,7 @@ namespace Tumblepip.Session
         {
             var seats = new List<Seat>();
             for (var n = r.ReadByte(); n > 0; n--)
-                seats.Add(new Seat(r.ReadByte(), PlayerName.Clean(r.ReadString()), r.ReadBoolean()));
+                seats.Add(new Seat(r.ReadByte(), PlayerName.Clean(r.ReadString()), r.ReadBoolean(), Look.FromByte(r.ReadByte())));
             return seats;
         }
 
@@ -117,6 +118,7 @@ namespace Tumblepip.Session
                 w.Write((byte)seat.Id);
                 w.Write(seat.Name);
                 w.Write(seat.IsAway);
+                w.Write(seat.Look.ToByte());
             }
         }
 

@@ -28,11 +28,12 @@ namespace Tumblepip.Session
 
     public readonly struct Seat
     {
-        public Seat(int id, string name, bool isAway = false)
+        public Seat(int id, string name, bool isAway = false, Look look = default)
         {
             Id = id;
             Name = name;
             IsAway = isAway;
+            Look = look;
         }
 
         public int Id { get; }
@@ -40,6 +41,7 @@ namespace Tumblepip.Session
 
         /// <summary>Lost the connection and may still come back.</summary>
         public bool IsAway { get; }
+        public Look Look { get; }
     }
 
     /// <summary>

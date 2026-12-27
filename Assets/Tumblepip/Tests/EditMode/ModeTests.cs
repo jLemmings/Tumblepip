@@ -182,7 +182,7 @@ namespace Tumblepip.Tests
                     Move(session, Direction.West);
                 }
                 Assert.That(session.IsReached, Is.True, $"lesson {lesson + 1}");
-                for (var i = 0; i < 60; i++) session.Update(0.034f);
+                for (var i = 0; i < 80; i++) session.Update(0.034f);
             }
             Assert.That(session.Phase, Is.EqualTo(SessionPhase.Over));
         }

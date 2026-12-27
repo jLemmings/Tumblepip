@@ -121,6 +121,7 @@ namespace Tumblepip.UI
                     _message,
                     _name,
                     Ui.Button("host", Tr("Host a game"), app.Host, "primary"),
+                    Ui.Button("challenge", Tr("Enter a challenge code"), app.ShowChallenge),
                     Ui.Text(Tr("Games nearby"), "card-title"),
                     _games,
                     _address,
@@ -259,15 +260,47 @@ namespace Tumblepip.UI
     /// <summary>A screen with a board to play on.</summary>
     internal abstract class BoardScreen : Screen
     {
+        private readonly VisualElement _popups = Ui.Box("fill");
+        private readonly Action _celebrated;
+
         protected BoardScreen(App app)
         {
             Stage = Ui.Box("grow");
             Pad = new ArrowPad(app.Press, app.Release);
             Ui.Show(Pad, app.Saved.Buttons);
             Add(new SwipeArea(app.Press, app.Release));
+            Add(_popups);
+            _celebrated = app.PlaySuccess;
         }
 
         protected ArrowPad Pad { get; }
+
+        /// <param name="isRight">Adds a tick or a cross.</param>
+        protected void Popup(string text, Color color, Vector2 position, bool? isRight = null)
+        {
+            var popup = Ui.Box("popup row", Ui.Text(text, "popup-text"));
+            if (isRight is bool right) popup.Insert(0, new Mark(right, 26));
+            Paper.Make(popup, color);
+            popup.style.left = position.x;
+            popup.style.top = position.y;
+            _popups.Add(popup);
+            popup.schedule.Execute(() => popup.AddToClassList("popup-gone")).StartingIn(30);
+            popup.schedule.Execute(popup.RemoveFromHierarchy).StartingIn(1200);
+        }
+
+        protected void Celebrate(string text)
+        {
+            // Low, because the dice that were right are often in the middle.
+            Add(new Celebration(text, StagePoint(0.8f)));
+            _celebrated();
+        }
+
+        /// <summary>In the middle of the board, this far down.</summary>
+        protected Vector2 StagePoint(float down)
+        {
+            var stage = Stage.worldBound;
+            return this.WorldToLocal(new Vector2(stage.center.x, Mathf.Lerp(stage.yMin, stage.yMax, down)));
+        }
     }
 
     internal sealed class PlayScreen : BoardScreen
@@ -280,8 +313,9 @@ namespace Tumblepip.UI
         private readonly OrderCard _order = new OrderCard();
         private readonly VisualElement _rivals = Ui.Box("rivals");
         private readonly List<Paper> _rivalPapers = new List<Paper>();
-        private readonly VisualElement _popups = Ui.Box("fill");
         private readonly VisualElement _panel = Ui.Box("overlay");
+        private float? _solvedAt;
+        private bool? _isAhead;
         private string _panelShown = "";
         private bool _askToLeave;
         private bool _isRecord;
@@ -292,7 +326,6 @@ namespace Tumblepip.UI
             _app = app;
             _session = session;
             _kind = app.Kind;
-            Add(_popups);
             Add(Ui.Box("play safe",
                 Ui.Box("hud",
                     Ui.Box("grow", _score, _status),
@@ -321,20 +354,11 @@ namespace Tumblepip.UI
 
         public void ShowMatch(DiceMatched match, Vector2 position)
         {
+            // Points don't matter in a puzzle, and only the solution is worth a sign.
+            if (_kind == PlayKind.Puzzle) return;
             var chain = match.Chain > 1 ? $"  ×{match.Chain}" : "";
             var time = match.Seconds > 0 ? $"  +{match.Seconds} s" : "";
             Popup($"+{match.Points}{chain}{time}", Palette.Banner(match.PlayerId), position);
-        }
-
-        private void Popup(string text, Color color, Vector2 position)
-        {
-            var popup = Ui.Text(text, "popup");
-            Paper.Make(popup, color);
-            popup.style.left = position.x;
-            popup.style.top = position.y;
-            _popups.Add(popup);
-            popup.schedule.Execute(() => popup.AddToClassList("popup-gone")).StartingIn(30);
-            popup.schedule.Execute(popup.RemoveFromHierarchy).StartingIn(1200);
         }
 
         public override void Refresh()
@@ -364,9 +388,27 @@ namespace Tumblepip.UI
                 _score.text = (!versus ? game.TotalScore : me == null ? 0 : game.ScoreOf(me)).ToString();
                 _status.text = versus ? Ui.Time(game.TicksRemaining) : Tr("Level {0}", game.Level);
             }
+            RefreshTarget(game);
+            if (game.IsSolved && _solvedAt == null)
+            {
+                _solvedAt = Time.unscaledTime;
+                Celebrate(Tr("Solved!"));
+            }
             RefreshOrder(game);
             RefreshRivals(game, versus);
             RefreshPanel(game, versus);
+        }
+
+        /// <summary>The score of a friend to beat, or 0.</summary>
+        private int Target => _kind == PlayKind.Solo ? _app.Challenge?.Score ?? 0 : 0;
+
+        private void RefreshTarget(Game game)
+        {
+            if (Target == 0) return;
+            _status.text += "  ·  " + Tr("Beat {0}", Target);
+            var isAhead = game.TotalScore > Target;
+            if (isAhead && _isAhead == false) Celebrate(Tr("You're ahead!"));
+            _isAhead = isAhead;
         }
 
         private void RefreshOrder(Game game)
@@ -374,12 +416,11 @@ namespace Tumblepip.UI
             Ui.Show(_order, game.Order != null);
             if (!(game.Order is Order order)) return;
             _order.Show(order);
-            var stage = Stage.worldBound;
-            var middle = this.WorldToLocal(new Vector2(stage.center.x, Mathf.Lerp(stage.yMin, stage.yMax, 0.3f)));
+            var middle = StagePoint(0.3f);
             if (_orders is var (done, missed, bonus))
             {
-                if (game.OrdersDone > done) Popup(Tr("Order done!") + $"  +{bonus}", Palette.Good, middle);
-                if (game.OrdersMissed > missed) Popup(Tr("Too late! {0} extra dice", Game.Penalty), Palette.Bad, middle);
+                if (game.OrdersDone > done) Popup(Tr("Order done!") + $"  +{bonus}", Palette.Good, middle, true);
+                if (game.OrdersMissed > missed) Popup(Tr("Too late! {0} extra dice", Game.Penalty), Palette.Bad, middle, false);
                 if (game.OrdersDone > done || game.OrdersMissed > missed) _app.PlayOrder(game.OrdersDone > done);
             }
             _orders = (game.OrdersDone, game.OrdersMissed, order.Bonus);
@@ -427,6 +468,8 @@ namespace Tumblepip.UI
         private void RefreshPanel(Game game, bool versus)
         {
             var wanted = _session.IsReconnecting ? "lost"
+                // Not over the sign that says so.
+                : Time.unscaledTime - _solvedAt < Celebration.Seconds ? ""
                 : _session.Phase == SessionPhase.Over ? "over"
                 : _session.IsPaused ? "paused"
                 : _askToLeave ? "leave" : "";
@@ -474,8 +517,11 @@ namespace Tumblepip.UI
         private VisualElement OverPanel(Game game, bool versus)
         {
             var dialog = Ui.Box("dialog", Ui.Text(Headline(game, versus), "heading"));
+            if (_kind == PlayKind.Puzzle || _kind == PlayKind.Blueprint)
+                dialog.Insert(0, Ui.Box("row centred", new Mark(game.IsSolved, 48)));
             if (_kind == PlayKind.Puzzle)
             {
+                AddHarvest(dialog);
                 if (game.IsSolved && _app.PuzzleIndex + 1 < Puzzle.All.Count)
                     dialog.Add(Ui.Button("next", Tr("Next puzzle"), () => _app.PlayPuzzle(_app.PuzzleIndex + 1), "primary"));
                 if (!game.IsSolved) dialog.Add(Ui.Button("retry", Tr("Try again"), _app.RetryPuzzle, "primary"));
@@ -488,6 +534,7 @@ namespace Tumblepip.UI
                 dialog.Add(Ui.Text(moves <= shortest
                     ? Tr("That was the shortest way!")
                     : Tr("{0} moves. It can be done in {1}.", moves, shortest), "muted centre"));
+                AddHarvest(dialog);
                 dialog.Add(Ui.Button("next", Tr("Next level"), () => _app.PlayBlueprint(level + 1), "primary"));
                 if (moves > shortest) dialog.Add(Ui.Button("retry", Tr("Try again"), () => _app.PlayBlueprint(level)));
                 dialog.Add(Ui.Button("quit", Tr("Done"), () => _app.LeaveSession("")));
@@ -498,6 +545,7 @@ namespace Tumblepip.UI
                 var me = game.Players[0];
                 dialog.Add(Ui.Text(me.Score.ToString(), "big-score"));
                 dialog.Add(Ui.Text(Tr("Longest chain {0}", me.BestChain), "muted centre"));
+                AddHarvest(dialog);
                 dialog.Add(Ui.Button("share", Tr("Share"), _app.ShareDaily, "primary"));
                 dialog.Add(Ui.Button("quit", Tr("Done"), () => _app.LeaveSession("")));
                 return dialog;
@@ -517,7 +565,10 @@ namespace Tumblepip.UI
                 var chain = game.Players.Count == 0 ? 0 : game.Players.Max(p => p.BestChain);
                 dialog.Add(Ui.Text(Tr("Level {0}  ·  Longest chain {1}", game.Level, chain), "muted centre"));
                 if (game.Order != null) dialog.Add(Ui.Text(Tr("Orders done: {0}", game.OrdersDone), "muted centre"));
+                if (Target > game.TotalScore) dialog.Add(Ui.Text(Tr("{0} points short of your friend", Target - game.TotalScore), "muted centre"));
+                else if (Target > 0) dialog.Add(Ui.Text(Tr("Your friend had {0} points.", Target), "muted centre"));
             }
+            AddHarvest(dialog);
             switch (_session)
             {
                 case HostSession host:
@@ -525,8 +576,9 @@ namespace Tumblepip.UI
                     dialog.Add(Ui.Button("lobby", Tr("Back to lobby"), host.BackToLobby));
                     break;
                 case LocalSession _:
-                    dialog.Add(Ui.Button("again", Tr("Play again"),
-                        _kind == PlayKind.Computer ? _app.PlayComputer : (Action)(() => _app.PlaySolo(game.Config.Mode)), "primary"));
+                    dialog.Add(Ui.Button("again", Tr("Play again"), _kind == PlayKind.Computer ? _app.PlayComputer : (Action)PlayAgain, "primary"));
+                    if (_kind == PlayKind.Solo && _app.Challenge != null && game.TotalScore > 0)
+                        dialog.Add(Ui.Button("share", Tr("Challenge a friend"), _app.ShareChallenge));
                     break;
                 default:
                     dialog.Add(Ui.Text(Tr("The host can start another game."), "muted centre"));
@@ -536,8 +588,31 @@ namespace Tumblepip.UI
             return dialog;
         }
 
+        /// <summary>The same dice for a challenge, otherwise others.</summary>
+        private void PlayAgain()
+        {
+            if (Target > 0) _app.PlayChallenge(_app.Challenge.Value);
+            else _app.PlaySolo(_session.Mode);
+        }
+
+        /// <summary>What the game brought for the garden.</summary>
+        private void AddHarvest(VisualElement dialog)
+        {
+            var (seeds, before) = _app.Harvest;
+            if (seeds == 0) return;
+            var now = _app.Saved.Progress;
+            var line = seeds == 1 ? Tr("1 seed for your garden") : Tr("{0} seeds for your garden", seeds);
+            dialog.Add(Ui.Text(line, "harvest centre"));
+            int from = Garden.GrownWith(before.Seeds), to = Garden.GrownWith(now.Seeds);
+            if (to > from)
+                dialog.Add(Ui.Text(Tr("New: {0}", string.Join(", ", Garden.Plants.Take(to).Skip(from).Select(p => GardenScreen.NameOf(p.Plant)))), "harvest centre"));
+            if (Garden.CountUnlocked(now) - to > Garden.CountUnlocked(before) - from)
+                dialog.Add(Ui.Text(Tr("Something new for Pip to wear!"), "harvest centre"));
+        }
+
         private string Headline(Game game, bool versus)
         {
+            if (Target > 0 && game.TotalScore > Target) return Tr("Challenge won!");
             if (_kind == PlayKind.Blueprint) return Tr("Solved!");
             if (_kind == PlayKind.Puzzle) return game.IsSolved ? Tr("Solved!") : Tr("No moves left");
             if (_kind == PlayKind.Daily) return game.IsBoardFull ? Tr("The board is full") : Tr("Time's up!");

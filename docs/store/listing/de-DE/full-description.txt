@@ -10,6 +10,8 @@ Doch aus dem Boden kommen immer neue Würfel, und immer schneller. Ist das Feld 
 • Aufträge: Versenke rechtzeitig die verlangten Würfel
 • Bauplan: Rolle Würfel auf markierte Felder, mit immer neuen Levels
 • Tagesspiel: Alle starten mit den gleichen Würfeln und haben einen Versuch
+• Fordere andere heraus, egal wo sie sind: Schicke einen kurzen Code mit den gleichen Würfeln und deiner Punktzahl
+• Jeder versenkte Würfel lässt deinen Garten wachsen und bringt Hüte und Blätter für Pip
 • 24 Rätsel ohne Zeitdruck
 • Spiele gegen den Computer in drei Schwierigkeiten
 • Bis zu vier Personen im selben WLAN, jede am eigenen Handy

@@ -1,3 +1,4 @@
+using Tumblepip.Session;
 using UnityEngine;
 
 namespace Tumblepip.View
@@ -13,11 +14,11 @@ namespace Tumblepip.View
         private float _blinkIn = 2;
         private Transform[] _eyes;
 
-        public static PipView Create(Transform parent, int playerId, bool isLocal)
+        public static PipView Create(Transform parent, int playerId, bool isLocal, Look look = default)
         {
             var pip = new GameObject($"Pip {playerId}").AddComponent<PipView>();
             pip.transform.SetParent(parent, false);
-            pip.Build(Palette.Player(playerId), isLocal);
+            pip.Build(Palette.Player(playerId), isLocal, look);
             return pip;
         }
 
@@ -51,7 +52,7 @@ namespace Tumblepip.View
                 eye.localScale = new Vector3(0.1f, _blinkIn < 0 ? 0.015f : 0.13f, 0.05f);
         }
 
-        private void Build(Color color, bool isLocal)
+        private void Build(Color color, bool isLocal, Look look)
         {
             var dark = Palette.Ink;
             _body = Part(PrimitiveType.Sphere, transform, color, Vector3.zero, Vector3.one);
@@ -65,15 +66,19 @@ namespace Tumblepip.View
             _leaves = new GameObject("Leaves").transform;
             _leaves.SetParent(transform, false);
             _leaves.localPosition = new Vector3(0, 0.55f, 0);
+            var hasHat = look.Hat != Hat.None;
+            var (light, shade) = Palette.LeavesOf(look.Leaves);
             foreach (var side in new[] { -1, 1 })
             {
-                var leaf = Part(PrimitiveType.Sphere, _leaves, side < 0 ? Palette.Leaf : Palette.LeafShade,
-                    new Vector3(side * 0.1f, 0.1f, 0), new Vector3(0.13f, 0.27f, 0.06f));
-                leaf.localRotation = Quaternion.Euler(0, 0, side * -52);
+                var leaf = Part(PrimitiveType.Sphere, _leaves, side < 0 ? light : shade,
+                    hasHat ? new Vector3(side * 0.2f, 0, 0) : new Vector3(side * 0.1f, 0.1f, 0), new Vector3(0.13f, 0.27f, 0.06f));
+                leaf.localRotation = Quaternion.Euler(0, 0, side * (hasHat ? -75 : -52));
                 Part(PrimitiveType.Sphere, transform, Palette.Cheek, new Vector3(side * 0.15f, 0.3f, 0.155f), new Vector3(0.07f, 0.045f, 0.04f));
             }
             // Your own Pip has a flower, so you find it among four.
-            if (isLocal) Part(PrimitiveType.Sphere, _leaves, Palette.Face(3), new Vector3(0, 0.09f, 0), Vector3.one * 0.12f);
+            if (isLocal) Part(PrimitiveType.Sphere, _leaves, Palette.Face(3),
+                hasHat ? new Vector3(0.13f, 0.03f, 0.13f) : new Vector3(0, 0.09f, 0), Vector3.one * 0.12f);
+            Hats.Build(look.Hat, _leaves);
         }
 
         private static Transform Part(PrimitiveType type, Transform parent, Color color, Vector3 position, Vector3 scale)

@@ -50,6 +50,12 @@ namespace Tumblepip
         private int _lastBusy;
         private int _day;
         private bool _wasHome;
+        private int _seeds;
+        private int _chain;
+        private Progress _before;
+        private Challenge? _afterTutorial;
+
+        private const string StorePage = "https://play.google.com/store/apps/details?id=ch.joshuahemmings.tumblepip";
 
         /// <summary>Tests replace it before the app starts.</summary>
         public static SavedData SavedOverride { get; set; }
@@ -66,6 +72,9 @@ namespace Tumblepip
 
         /// <summary>Counts from 0.</summary>
         public int PuzzleIndex { get; private set; }
+
+        /// <summary>The dice of the solo game. Null if they aren't known.</summary>
+        public Challenge? Challenge { get; private set; }
 
         /// <summary>The one that is or was last played.</summary>
         public Blueprint Blueprint { get; private set; }
@@ -110,10 +119,15 @@ namespace Tumblepip
             // In the introduction, time stands still by itself.
             if (Kind != PlayKind.Tutorial) (_session as LocalSession)?.SetPaused(true);
             // The app may never come back.
+            KeepSeeds();
             SaveProgress();
         }
 
-        private void OnApplicationQuit() => SaveProgress();
+        private void OnApplicationQuit()
+        {
+            KeepSeeds();
+            SaveProgress();
+        }
 
         private void Update()
         {
@@ -130,6 +144,9 @@ namespace Tumblepip
         public void ShowHome()
         {
             StopSearching();
+            // What has grown since the last time sprouts now.
+            _scenery.Grow(Garden.GrownWith(Saved.Seeds), _wasHome);
+            _scenery.Dress(Saved.Look);
             Show(new HomeScreen(this, !_wasHome));
             _wasHome = true;
         }
@@ -147,23 +164,69 @@ namespace Tumblepip
         public void ShowSettings() => Show(new SettingsScreen(this));
         public void ShowTogether() => ShowTogether("");
 
+        /// <summary>Whether something was unlocked that the player hasn't looked at.</summary>
+        public bool HasNewInGarden => Garden.CountUnlocked(Saved.Progress) > Saved.GardenSeen;
+
+        public void ShowGarden()
+        {
+            Saved.GardenSeen = Garden.CountUnlocked(Saved.Progress);
+            Show(new GardenScreen(this));
+        }
+
+        public void Dress(Look look)
+        {
+            Saved.Look = look;
+            _scenery.Dress(look);
+        }
+
+        public void ShowChallenge()
+        {
+            StopSearching();
+            Show(new ChallengeScreen(this));
+        }
+
         public void ShowDaily() => Show(new DailyScreen(this));
         public void ShowPuzzles() => Show(new PuzzlesScreen(this));
         public void ShowComputer() => Show(new ComputerScreen(this));
 
-        public void PlaySolo(GameMode mode)
+        public void PlaySolo(GameMode mode) => PlayChallenge(new Challenge(mode, (ushort)NewSeed(), 0));
+
+        /// <summary>A solo game. The dice may come from a friend, with a score to beat.</summary>
+        public void PlayChallenge(Challenge challenge)
         {
+            if (!Saved.KnowsRules)
+            {
+                StartTutorial();
+                _afterTutorial = challenge;
+                return;
+            }
             Saved.SoloGame = null;
+            Saved.SoloChallenge = challenge;
+            Challenge = challenge;
             var solo = new LocalSession(Saved.Name);
-            solo.StartGame(NewSeed(), GameConfig.For(mode));
+            solo.StartGame(challenge.Start());
             Enter(solo, PlayKind.Solo);
+        }
+
+        /// <summary>Sends the dice of the finished solo game with the score.</summary>
+        public void ShareChallenge()
+        {
+            if (!(Challenge is Challenge played)) return;
+            var score = _session.Game.TotalScore;
+            Phone.Share(Tr("I scored {0} points in Tumblepip ({1}). Can you beat that with the same dice? Enter this code under Friends: {2}",
+                score, ModesScreen.NameOf(played.Mode), new Challenge(played.Mode, played.Number, score).Code) + "\n" + StorePage);
         }
 
         public void ContinueSolo()
         {
             var game = Saved.SoloGame;
-            if (game == null) PlaySolo(GameMode.Endless);
-            else Resume(game, PlayKind.Solo);
+            if (game == null)
+            {
+                PlaySolo(GameMode.Endless);
+                return;
+            }
+            Challenge = Saved.SoloChallenge;
+            Resume(game, PlayKind.Solo);
         }
 
         public void PlayDaily()
@@ -233,13 +296,18 @@ namespace Tumblepip
             Enter(session, PlayKind.Computer);
         }
 
-        public void StartTutorial() => Enter(new TutorialSession(Saved.Name), PlayKind.Tutorial);
+        public void StartTutorial()
+        {
+            _afterTutorial = null;
+            Enter(new TutorialSession(Saved.Name), PlayKind.Tutorial);
+        }
 
         /// <summary>Done or skipped. Goes on to the game that the player wanted to play.</summary>
         public void FinishTutorial()
         {
             Saved.KnowsRules = true;
-            ContinueSolo();
+            if (_afterTutorial is Challenge challenge) PlayChallenge(challenge);
+            else ContinueSolo();
         }
 
         private void Resume(Game game, PlayKind kind)
@@ -249,6 +317,15 @@ namespace Tumblepip
             // Time to look at the board first.
             session.SetPaused(true);
             Enter(session, kind);
+        }
+
+        /// <summary>What the last game brought for the garden.</summary>
+        public (int Seeds, Progress Before) Harvest => (Saved.Seeds - _before.Seeds, _before);
+
+        private void KeepSeeds()
+        {
+            if (_seeds > 0) Saved.AddSeeds(_seeds, _chain);
+            _seeds = _chain = 0;
         }
 
         private void SaveProgress()
@@ -286,12 +363,13 @@ namespace Tumblepip
                 return;
             }
             StopSearching();
-            Enter(new GuestSession(Saved.Name, connection, endPoint), PlayKind.Together);
+            Enter(new GuestSession(Saved.Name, connection, endPoint, Saved.Look), PlayKind.Together);
         }
 
         /// <param name="message">Shown on the next screen, if there is something to say.</param>
         public void LeaveSession(string message)
         {
+            KeepSeeds();
             SaveProgress();
             _session?.Dispose();
             _session = null;
@@ -327,6 +405,13 @@ namespace Tumblepip
         public void SteerPip(Direction direction) => _scenery.Steer(direction);
 
         public void PlayNote(int halfTones) => Sound(() => _sounds.Note(halfTones));
+        /// <summary>For something that was solved.</summary>
+        public void PlaySuccess()
+        {
+            Sound(_sounds.Success);
+            if (Saved.Vibration) Phone.Vibrate(60, 220);
+        }
+
         public void PlayKnock() => Sound(_sounds.Roll);
 
         /// <summary>For an order that was done or missed.</summary>
@@ -352,8 +437,11 @@ namespace Tumblepip
 
         private void Enter(MatchSession session, PlayKind kind)
         {
+            KeepSeeds();
             _session?.Dispose();
             _session = session;
+            (session as LocalSession)?.Wear(Saved.Look);
+            _before = Saved.Progress;
             Kind = kind;
             _wasOver = false;
             _session.Matched += OnMatched;
@@ -370,7 +458,7 @@ namespace Tumblepip
             _screen = screen;
             _root.Clear();
             _root.Add(screen);
-            _scenery.Show(screen is HomeScreen ? Scenery.Place.Home
+            _scenery.Show(screen is HomeScreen || screen is GardenScreen ? Scenery.Place.Home
                 : screen.Stage != null ? Scenery.Place.Game : Scenery.Place.Page);
             screen.Refresh();
         }
@@ -390,6 +478,8 @@ namespace Tumblepip
                     break;
                 case SessionPhase.Playing when !(_screen is BoardScreen) || _wasOver:
                     _wasOver = false;
+                    KeepSeeds();
+                    _before = Saved.Progress;
                     _board.Clear();
                     Show(NewBoardScreen());
                     break;
@@ -405,9 +495,9 @@ namespace Tumblepip
         private void OnGameOver()
         {
             var game = _session.Game;
-            // The highest sound of a chain is a good fanfare.
-            if (Kind == PlayKind.Tutorial || game.IsSolved) Sound(() => _sounds.Match(5));
-            else Sound(_sounds.Over);
+            KeepSeeds();
+            // What was solved has its own sound.
+            if (Kind != PlayKind.Tutorial && !game.IsSolved) Sound(_sounds.Over);
             switch (Kind)
             {
                 case PlayKind.Solo:
@@ -422,6 +512,11 @@ namespace Tumblepip
                     Saved.MarkSolved(PuzzleIndex);
                     break;
                 case PlayKind.Blueprint:
+                    if (Blueprint.Level >= Saved.BlueprintLevel)
+                    {
+                        Saved.BlueprintsSolved++;
+                        Saved.AddSeeds(Garden.BlueprintSeeds, 0);
+                    }
                     Saved.BlueprintLevel = Mathf.Max(Saved.BlueprintLevel, Blueprint.Level + 1);
                     if (game.Players[0].Moves <= Blueprint.Solution.Length) Saved.BlueprintStars++;
                     break;
@@ -445,10 +540,17 @@ namespace Tumblepip
         {
             Sound(() => _sounds.Match(match.Chain));
             if (match.PlayerId == _session.LocalPlayerId && Saved.Vibration) Phone.Vibrate(35, 180);
-            if (!(_screen is PlayScreen play)) return;
-            var world = BoardView.CellToWorld(_session.Game.Config, match.X, match.Y) + (Vector3.up * 1.3f);
-            play.ShowMatch(match, RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, _camera.Camera));
+            if (match.PlayerId == _session.LocalPlayerId && Kind != PlayKind.Tutorial)
+            {
+                _seeds += match.DieIds.Count;
+                _chain = Mathf.Max(_chain, match.Chain);
+            }
+            (_screen as PlayScreen)?.ShowMatch(match, PanelPositionOf(match.X, match.Y));
         }
+
+        /// <summary>Where on the screen something above this cell is.</summary>
+        private Vector2 PanelPositionOf(int x, int y) => RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel,
+            BoardView.CellToWorld(_session.Game.Config, x, y) + (Vector3.up * 1.3f), _camera.Camera);
 
         private void Sound(Action play)
         {
@@ -465,7 +567,7 @@ namespace Tumblepip
                 _shownPlayer = key;
                 _board.Clear();
             }
-            _board.Show(game, session.LocalPlayerId, session.Fraction);
+            _board.Show(game, session.LocalPlayerId, session.Fraction, session.Seats);
 
             var busy = game.PlayerById(session.LocalPlayerId)?.BusyTicks ?? 0;
             if (busy > _lastBusy)

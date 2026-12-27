@@ -1,3 +1,4 @@
+using Tumblepip.Session;
 using UnityEngine;
 
 namespace Tumblepip.View
@@ -13,6 +14,9 @@ namespace Tumblepip.View
         public static readonly Color Leaf = Hex(0x3FA576);
         public static readonly Color LeafShade = Hex(0x26734F);
         public static readonly Color Cheek = Hex(0xF28D8D);
+        public static readonly Color Acorn = Hex(0x9A6236);
+        public static readonly Color Straw = Hex(0xEDC56B);
+        public static readonly Color Gold = Hex(0xF5C02E);
         public static readonly Color Platform = Hex(0xFFEBC8);
         public static readonly Color PlatformEdge = Hex(0xD9A878);
         public static readonly Color DiePip = Hex(0xFFFAF0);
@@ -38,6 +42,14 @@ namespace Tumblepip.View
             Hex(0xFFF4DE), Hex(0x7FD8EA), Hex(0xFF9CCB), Hex(0xB5E27F),
         };
 
+        /// <summary>A lighter and a darker leaf for each of <see cref="Leaves"/>.</summary>
+        private static readonly (Color, Color)[] LeafColours =
+        {
+            (Leaf, LeafShade), (Hex(0xEE8A32), Hex(0xB9551E)), (Hex(0xF7A3C6), Hex(0xDB6A9C)),
+            (Hex(0x93D8EC), Hex(0x4F9FC4)), (Hex(0xFAD04A), Hex(0xCB9620)),
+        };
+
+        public static (Color Light, Color Dark) LeavesOf(Leaves leaves) => LeafColours[(int)leaves];
         public static Color Face(int number) => Faces[number - 1];
         public static Color Player(int id) => Players[id % Players.Length];
 

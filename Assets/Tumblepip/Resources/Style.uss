@@ -21,7 +21,8 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .best { align-self: center; -unity-text-align: middle-center; }
 .menu { width: 100%; max-width: 420px; align-self: center; }
 .signs { justify-content: space-between; align-items: flex-start; height: 84px; }
-.bottom { margin-top: 6px; }
+.bottom { margin-top: 6px; justify-content: space-between; }
+.bottom > .button { padding: 5px 10px 0 10px; font-size: 16px; }
 
 .page { flex-grow: 1; flex-shrink: 1; width: 100%; max-width: 560px; align-self: center; }
 
@@ -61,6 +62,8 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .tiles { flex-direction: row; flex-wrap: wrap; }
 .tile { width: 52px; margin: 0 9px 9px 0; padding: 5px 0 0 0; }
 .lesson { margin-bottom: 0; }
+.lesson > .steps { margin: 2px 0 8px 0; }
+.card.lesson-right { --paper: rgb(191, 227, 154); }
 .lesson > .row { margin-top: 10px; }
 .choice { margin-right: 7px; }
 .choice:disabled { opacity: 1; }
@@ -109,11 +112,32 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .landscape .home { justify-content: center; }
 .landscape .home-title, .landscape .menu { width: 50%; margin: 0; align-self: flex-end; }
 
-.popup { position: absolute; font-size: 24px; padding: 7px 12px 2px 12px; -unity-font-definition: resource("Grandstander-ExtraBold"); translate: -50% -50%; rotate: -4deg; --lift: 4; transition-property: translate, opacity; transition-duration: 1s; }
+.popup { position: absolute; padding: 5px 12px 3px 12px; translate: -50% -50%; rotate: -4deg; --lift: 4; transition-property: translate, opacity; transition-duration: 1s; }
 .popup-gone { translate: -50% -220%; opacity: 0; }
+
+.popup-text { font-size: 24px; padding-top: 4px; -unity-font-definition: resource("Grandstander-ExtraBold"); }
+.popup > .mark { margin-right: 8px; }
+.mark { flex-shrink: 0; }
+.sign-right { position: absolute; padding: 10px 20px 8px 16px; translate: -50% -50%; rotate: -4deg; --lift: 8; }
+.sign-text { font-size: 34px; margin-left: 12px; padding-top: 6px; -unity-font-definition: resource("Grandstander-ExtraBold"); }
+
+.garden { flex-grow: 1; }
+.garden-sheet { flex-grow: 0; }
+.garden-sheet > .row { justify-content: space-between; }
+.garden .order-track { margin-bottom: 8px; }
+.look-hint { min-height: 42px; }
+.seeds-bar { height: 7px; background-color: rgb(63, 165, 118); }
+.look { width: 48px; height: 52px; margin: 3px 0 7px 0; padding: 3px 3px 7px 3px; align-items: center; justify-content: center; }
+.look.chosen { --paper: rgb(255, 211, 79); }
+.landscape .garden { width: 50%; align-self: flex-end; }
 
 .overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; align-items: center; justify-content: center; background-color: rgba(75, 47, 87, 0.6); }
 .dialog { width: 306px; padding: 16px 20px; --paper: rgb(255, 244, 222); --lift: 8; }
 .dialog > .heading { -unity-text-align: middle-center; }
+.landscape .dialog { width: 460px; padding: 10px 16px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.landscape .dialog > Label, .landscape .dialog > .row { width: 100%; }
+.landscape .dialog > .heading { margin: 4px 0; }
+.landscape .dialog > .button { flex-grow: 1; flex-basis: 40%; height: 46px; margin: 4px 5px 7px 5px; }
 .big-score { font-size: 54px; -unity-font-definition: resource("Grandstander-ExtraBold"); -unity-text-align: middle-center; margin-bottom: -6px; }
+.harvest { color: rgb(38, 115, 79); margin-bottom: 4px; }
 .result { font-size: 18px; padding: 8px 0 3px 0; margin-bottom: 9px; --lift: 3; }

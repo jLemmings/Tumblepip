@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Tumblepip.Domain;
+using Tumblepip.Session;
 using UnityEngine;
 
 namespace Tumblepip.View
@@ -52,12 +53,29 @@ namespace Tumblepip.View
             (0, 1.15f, 0.12f), (0, 1.23f, 0.15f), (1, -1.05f, 0.17f), (1, -0.96f, 0.13f), (2, 1.45f, 0.16f), (1, 0.85f, 0.13f),
         };
 
+        /// <summary>
+        /// Where <see cref="Garden.Plants"/> stand on the first hill in portrait:
+        /// from the middle, below its top, and how large.
+        /// </summary>
+        private static readonly (float X, float Down, float Size)[] Beds =
+        {
+            (-0.3f, 0.07f, 0.1f), (0.47f, 0.065f, 0.12f), (-0.47f, 0.01f, 0.26f), (0.24f, 0.08f, 0.1f), (-0.18f, 0.09f, 0.08f),
+            (0.34f, 0.01f, 0.2f), (0.5f, 0.02f, 0.22f), (0.05f, 0.09f, 0.1f), (0f, 0.015f, 0.12f), (-0.42f, 0.09f, 0.1f),
+            (0.32f, 0.1f, 0.09f), (-0.28f, 0.01f, 0.32f), (0.14f, 0.01f, 0.2f), (-0.06f, 0.1f, 0.11f), (-0.4f, -0.4f, 0.2f),
+        };
+
         private readonly Transform[] _parts = new Transform[5];
         private readonly List<Transform> _clouds = new List<Transform>();
         private Camera _camera;
         private Place _place;
         private Transform _pipPlace;
         private PipView _pip;
+        private Look _look;
+        private Transform _garden;
+        private readonly List<(Transform Place, Plant Plant, float SproutAt)> _plants = new List<(Transform, Plant, float)>();
+        private readonly List<Transform> _sails = new List<Transform>();
+        private PipView _friend;
+        private bool? _isWide;
         private float _pipX = -0.12f;
         private float _pipFrom = -0.12f;
         private float _step = 1;
@@ -83,6 +101,30 @@ namespace Tumblepip.View
         {
             _place = place;
             _pipPlace.gameObject.SetActive(place == Place.Home);
+            _garden.gameObject.SetActive(place == Place.Home);
+        }
+
+        /// <param name="isNew">Whether plants that weren't there sprout now, or stand there already.</param>
+        public void Grow(int plants, bool isNew)
+        {
+            for (var i = _plants.Count; i < plants; i++)
+            {
+                var place = Group("Plant", _garden, 0);
+                BuildPlant(Garden.Plants[i].Plant, place);
+                _plants.Add((place, Garden.Plants[i].Plant, isNew ? Time.unscaledTime + 0.5f + ((i % 4) * 0.25f) : -10));
+            }
+            _isWide = null;
+        }
+
+        /// <summary>What the Pip on the hill wears.</summary>
+        public void Dress(Look look)
+        {
+            if (_look.Equals(look)) return;
+            _look = look;
+            Destroy(_pip.gameObject);
+            _pip = PipView.Create(_pipPlace, 0, true, look);
+            // Up in the air for joy.
+            if (_jump <= 0) _jump = 1;
         }
 
         /// <summary>Sends Pip along the hill, or up into the air.</summary>
@@ -104,7 +146,33 @@ namespace Tumblepip.View
                 if (at.x > edge) at.x = -edge;
                 cloud.localPosition = at;
             }
-            if (_place == Place.Home) MovePip();
+            if (_place != Place.Home) return;
+            MovePip();
+            ShowGarden();
+        }
+
+        private void ShowGarden()
+        {
+            var isWide = IsMenuBeside;
+            var now = Time.unscaledTime;
+            for (var i = 0; i < _plants.Count; i++)
+            {
+                var (place, plant, sproutAt) = _plants[i];
+                var (x, down, size) = Beds[i];
+                if (isWide)
+                {
+                    // In landscape, there is more room beside the signs.
+                    x = (x * 1.25f) - 1.05f;
+                    size *= 1.3f;
+                }
+                if (_isWide != isWide) place.localPosition = new Vector3(x, Shapes[0](x) - down, down > 0.05f ? -0.13f : -0.01f);
+                if (plant == Plant.Balloon) place.localPosition = new Vector3(x + (Mathf.Sin(now * 0.3f) * 0.04f), Shapes[0](x) - down + (Mathf.Sin(now * 0.7f) * 0.02f), 0.02f);
+                size *= UI.Ui.Arrival(now - sproutAt);
+                place.localScale = new Vector3(size, size, 1);
+            }
+            _isWide = isWide;
+            foreach (var sails in _sails) sails.localRotation = Quaternion.Euler(0, 0, now * -25);
+            if (_friend != null) _friend.Show(Vector3.zero, Direction.South, now % 5 < 0.4f ? now % 5 / 0.4f : -1);
         }
 
         /// <summary>In landscape, the signs cover the right half of the start screen.</summary>
@@ -150,7 +218,7 @@ namespace Tumblepip.View
             _jump = Mathf.Max(0, _jump - (Time.unscaledDeltaTime * 1.6f));
             var x = Mathf.Lerp(_pipFrom, _pipX, _step);
             var hop = (Mathf.Sin(_step * Mathf.PI) * 0.03f * PipScale) + (Mathf.Sin(_jump * Mathf.PI) * 0.2f);
-            _pipPlace.localPosition = new Vector3(x, Shapes[0](x) - 0.012f + hop, -0.02f);
+            _pipPlace.localPosition = new Vector3(x, Shapes[0](x) - 0.012f + hop, -0.06f);
             _pip.Show(Vector3.zero, _heading, _step < 1 ? _step : -1);
         }
 
@@ -171,8 +239,88 @@ namespace Tumblepip.View
             }
             foreach (var (hill, x, size) in Trees) BuildTree(_parts[hill + 1], x, Shapes[hill](x), size);
 
+            _garden = Group("Garden", _parts[1], 0);
             _pipPlace = Group("Pip", _parts[1], 0);
             _pip = PipView.Create(_pipPlace, 0, true);
+        }
+
+        /// <summary>About one unit high, standing on 0.</summary>
+        private void BuildPlant(Plant plant, Transform place)
+        {
+            void Add(Color colour, float depth, params List<Vector2[]>[] shapes)
+            {
+                var pieces = new List<Vector2[]>();
+                foreach (var shape in shapes) pieces.AddRange(shape);
+                Shape(place, colour, depth, pieces);
+            }
+            switch (plant)
+            {
+                case Plant.Flower:
+                    var petals = new List<Vector2[]>();
+                    for (var i = 0; i < 6; i++) petals.AddRange(Disc(Mathf.Cos(i * Mathf.PI / 3) * 0.2f, 0.72f + (Mathf.Sin(i * Mathf.PI / 3) * 0.2f), 0.14f));
+                    Add(Palette.LeafShade, 0, Quad(-0.035f, 0, 0.035f, 0.6f), Disc(0.13f, 0.2f, 0.09f), Disc(-0.13f, 0.28f, 0.09f));
+                    Add(_plants.Count % 2 == 0 ? Palette.Cheek : Palette.Sheet, -0.003f, petals);
+                    Add(Palette.Face(3), -0.006f, Disc(0, 0.72f, 0.13f));
+                    break;
+                case Plant.Bush:
+                    Add(Palette.LeafShade, 0, Disc(-0.4f, 0.22f, 0.26f), Disc(0.42f, 0.2f, 0.24f), Disc(0, 0.34f, 0.38f));
+                    Add(Palette.Leaf, -0.003f, Disc(-0.4f, 0.27f, 0.2f), Disc(0.38f, 0.25f, 0.18f), Disc(-0.03f, 0.42f, 0.3f));
+                    Add(Palette.Face(1), -0.006f, Disc(-0.38f, 0.3f, 0.05f), Disc(0.05f, 0.52f, 0.05f), Disc(0.34f, 0.24f, 0.05f), Disc(-0.12f, 0.34f, 0.05f));
+                    break;
+                case Plant.Tree:
+                    Add(Palette.Acorn, 0, Quad(-0.05f, 0, 0.05f, 0.5f));
+                    Add(Palette.LeafShade, -0.003f, Disc(0.04f, 0.66f, 0.3f), Disc(-0.2f, 0.52f, 0.17f), Disc(0.24f, 0.5f, 0.17f));
+                    Add(Palette.Leaf, -0.006f, Disc(-0.02f, 0.71f, 0.25f), Disc(-0.19f, 0.56f, 0.13f));
+                    Add(Palette.Face(1), -0.009f, Disc(-0.12f, 0.74f, 0.045f), Disc(0.1f, 0.6f, 0.045f), Disc(0.06f, 0.83f, 0.045f), Disc(-0.2f, 0.54f, 0.045f), Disc(0.24f, 0.5f, 0.045f));
+                    break;
+                case Plant.Mushroom:
+                    Add(Palette.Sheet, 0, new List<Vector2[]> { new[] { new Vector2(-0.16f, 0), new Vector2(-0.12f, 0.5f), new Vector2(0.12f, 0.5f), new Vector2(0.16f, 0) } });
+                    var cap = new Vector2[21];
+                    for (var i = 0; i < cap.Length; i++)
+                    {
+                        var angle = Mathf.PI * (1 - (i / 20f));
+                        cap[i] = new Vector2(Mathf.Cos(angle) * 0.45f, 0.42f + (Mathf.Sin(angle) * 0.5f));
+                    }
+                    Add(Palette.Face(1), -0.003f, new List<Vector2[]> { cap });
+                    Add(Palette.Sheet, -0.006f, Disc(-0.2f, 0.62f, 0.075f), Disc(0.07f, 0.76f, 0.085f), Disc(0.25f, 0.56f, 0.06f), Disc(0, 0.53f, 0.05f));
+                    break;
+                case Plant.House:
+                    Add(Palette.Sheet, 0, Quad(-0.36f, 0, 0.36f, 0.5f));
+                    Add(Palette.Ink, -0.001f, Quad(0.18f, 0.6f, 0.3f, 0.95f));
+                    Add(Palette.Face(1), -0.003f, new List<Vector2[]> { new[] { new Vector2(-0.48f, 0.46f), new Vector2(0, 0.95f), new Vector2(0.48f, 0.46f) } });
+                    Add(Palette.Acorn, -0.006f, Quad(-0.24f, 0, -0.02f, 0.34f));
+                    Add(Palette.Face(3), -0.006f, Quad(0.08f, 0.16f, 0.26f, 0.34f), Disc(0, 0.64f, 0.07f));
+                    break;
+                case Plant.Pip:
+                    var home = Group("Friend", place, 0);
+                    // Flat, because only the height and width of a plant are scaled.
+                    home.localScale = new Vector3(1.1f, 1.1f, 0.13f);
+                    _friend = PipView.Create(home, 2, false, new Look(Hat.None, Leaves.Blossom));
+                    break;
+                case Plant.Windmill:
+                    Add(Palette.Sheet, 0, new List<Vector2[]> { new[] { new Vector2(-0.2f, 0), new Vector2(-0.12f, 0.62f), new Vector2(0.12f, 0.62f), new Vector2(0.2f, 0) } });
+                    Add(Palette.Face(5), -0.003f, new List<Vector2[]> { new[] { new Vector2(-0.16f, 0.6f), new Vector2(0, 0.8f), new Vector2(0.16f, 0.6f) } });
+                    Add(Palette.Acorn, -0.003f, Quad(-0.06f, 0, 0.06f, 0.18f));
+                    var sails = Group("Sails", place, -0.006f);
+                    sails.localPosition += new Vector3(0, 0.62f, 0);
+                    for (var i = 0; i < 4; i++)
+                    {
+                        var sail = Group("Sail", sails, 0);
+                        sail.localRotation = Quaternion.Euler(0, 0, i * 90);
+                        Shape(sail, Palette.Ink, 0, Quad(-0.015f, 0, 0.015f, 0.4f));
+                        Shape(sail, Palette.Sun, -0.002f, Quad(0.015f, 0.1f, 0.13f, 0.4f));
+                    }
+                    Shape(sails, Palette.Ink, -0.004f, Disc(0, 0, 0.04f));
+                    _sails.Add(sails);
+                    break;
+                case Plant.Balloon:
+                    Add(Palette.Ink, 0, Quad(-0.13f, 0.12f, -0.11f, 0.35f), Quad(0.11f, 0.12f, 0.13f, 0.35f));
+                    Add(Palette.Acorn, -0.003f, Quad(-0.14f, 0, 0.14f, 0.16f));
+                    Add(Palette.Face(1), -0.003f, Disc(0, 0.66f, 0.36f));
+                    Add(Palette.Sheet, -0.006f, new List<Vector2[]> { Oval(0, 0.66f, 0.2f, 0.36f) });
+                    Add(Palette.Face(5), -0.009f, new List<Vector2[]> { Oval(0, 0.66f, 0.08f, 0.36f) });
+                    break;
+            }
         }
 
         private Transform BuildCloud(float x, float y, float size)
@@ -215,16 +363,23 @@ namespace Tumblepip.View
             return group;
         }
 
-        private static List<Vector2[]> Disc(float x, float y, float radius)
+        private static List<Vector2[]> Quad(float left, float bottom, float right, float top) => new List<Vector2[]>
+        {
+            new[] { new Vector2(left, bottom), new Vector2(left, top), new Vector2(right, top), new Vector2(right, bottom) },
+        };
+
+        private static List<Vector2[]> Disc(float x, float y, float radius) => new List<Vector2[]> { Oval(x, y, radius, radius) };
+
+        private static Vector2[] Oval(float x, float y, float width, float height)
         {
             var points = new Vector2[40];
             for (var i = 0; i < points.Length; i++)
             {
                 // Clockwise, as everything here, so that it faces the camera.
                 var angle = -i * 2 * Mathf.PI / points.Length;
-                points[i] = new Vector2(x + (Mathf.Cos(angle) * radius), y + (Mathf.Sin(angle) * radius));
+                points[i] = new Vector2(x + (Mathf.Cos(angle) * width), y + (Mathf.Sin(angle) * height));
             }
-            return new List<Vector2[]> { points };
+            return points;
         }
 
         private static List<Vector2[]> Strip(Func<float, float> top, float higher)

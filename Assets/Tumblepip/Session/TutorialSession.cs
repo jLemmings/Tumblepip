@@ -10,8 +10,11 @@ namespace Tumblepip.Session
     {
         public const int Lessons = 5;
 
+        /// <summary>How often to roll in the first lesson.</summary>
+        public const int Rolls = 3;
+
         /// <summary>Time to see what happened before the next lesson.</summary>
-        private const float PauseSeconds = 1.6f;
+        private const float PauseSeconds = 2.4f;
 
         private const Direction East = Direction.East;
 
@@ -26,13 +29,16 @@ namespace Tumblepip.Session
         /// <summary>Whether the goal of this lesson is reached.</summary>
         public bool IsReached => Lesson switch
         {
-            0 => Game.Players[0].Moves >= 3,
+            0 => Game.Players[0].Moves >= Rolls,
             2 => _matches.Any(m => m.Chain > 1),
             _ => _matches.Count > 0,
         };
 
         /// <summary>The dice that the lesson needs are gone.</summary>
         private bool IsStuck => (Lesson == 2 || Lesson == 3) && Game.Dice.All(d => d.Phase != DiePhase.Sinking);
+
+        /// <summary>How often a lesson started again because its dice were gone.</summary>
+        public int Missed { get; private set; }
 
         public void Restart() => Begin(Lesson);
 
@@ -42,7 +48,9 @@ namespace Tumblepip.Session
             if (Phase != SessionPhase.Playing || IsPaused) return;
             if (!IsReached)
             {
-                if (IsStuck) Restart();
+                if (!IsStuck) return;
+                Missed++;
+                Restart();
                 return;
             }
             _sinceReached += seconds;

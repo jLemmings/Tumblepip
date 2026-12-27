@@ -36,6 +36,9 @@ namespace Tumblepip.Session
         /// <summary>The players that the computer moves.</summary>
         public IReadOnlyDictionary<int, BotLevel> Bots => _bots;
 
+        /// <summary>How the player on this phone looks.</summary>
+        public virtual void Wear(Look look) => _seatsHere[0] = new Seat(0, _seatsHere[0].Name, false, look);
+
         public virtual void StartGame(uint seed, GameConfig config = null)
         {
             var ids = new List<int>();

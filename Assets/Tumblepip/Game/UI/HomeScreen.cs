@@ -72,8 +72,9 @@ namespace Tumblepip.UI
                     Sign("computer", Tr("Computer"), app.ShowComputer, "sign-computer"),
                     Sign("together", Tr("Friends"), app.ShowTogether, "sign-friends low")),
                 Ui.Box("row bottom",
-                    Ui.Button("how", Tr("How to play"), app.ShowHelp, "quiet on-dark grow"),
-                    Ui.Button("settings", Tr("Settings"), app.ShowSettings, "quiet on-dark grow")));
+                    Ui.Button("how", Tr("How to play"), app.ShowHelp, "quiet on-dark"),
+                    Ui.Button("garden", Tr("Garden"), app.ShowGarden, app.HasNewInGarden ? "primary" : "quiet on-dark"),
+                    Ui.Button("settings", Tr("Settings"), app.ShowSettings, "quiet on-dark")));
             menu.RegisterCallback<GeometryChangedEvent>(_ => _path.MarkDirtyRepaint());
             Add(Ui.Box("column safe home",
                 Ui.Box("home-title",
@@ -95,14 +96,14 @@ namespace Tumblepip.UI
                 var since = now - _pushedAt[i];
                 var swing = since > SwingSeconds ? 0
                     : Mathf.Sin(since / SwingSeconds * Mathf.PI * 5) * 55 * (1 - (since / SwingSeconds));
-                var drop = _isArriving ? (1 - Arrival(age - (i * 0.05f))) * -160 : 0;
+                var drop = _isArriving ? (1 - Ui.Arrival(age - (i * 0.05f))) * -160 : 0;
                 _letters[i].style.translate = new Translate(0, Hang((i + 0.5f) / _letters.Length) + drop);
                 _letters[i].style.rotate = new Rotate((i % 2 == 0 ? -3 : 3) + (Mathf.Sin((now * 1.6f) + (i * 0.8f)) * 3) + swing);
             }
             if (!_isArriving) return;
             for (var i = 0; i < _signs.Count; i++)
             {
-                var size = Arrival(age - 0.3f - (i * 0.07f));
+                var size = Ui.Arrival(age - 0.3f - (i * 0.07f));
                 _signs[i].style.scale = new Scale(new Vector2(size, size));
             }
             if (age < 1.5f) return;
@@ -117,13 +118,6 @@ namespace Tumblepip.UI
         }
 
         private static float Hang(float share) => 4 * Sag * share * (1 - share);
-
-        /// <summary>0 to 1, a bit too far, and back.</summary>
-        private static float Arrival(float seconds)
-        {
-            var t = Mathf.Clamp01(seconds / 0.4f) - 1;
-            return 1 + (2.7f * t * t * t) + (1.7f * t * t);
-        }
 
         private Button Sign(string name, string text, Action clicked, string classes)
         {
