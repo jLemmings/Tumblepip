@@ -53,7 +53,7 @@ All under `Assets/Tumblepip/`, one assembly per folder:
 
 - `ci.yml` runs on every push: tests, script checks, then the build. Every branch except Renovate's and release-please's also publishes a pre-release tagged `dev-<branch>`.
 - `build.yml` is shared by `ci.yml` and `release-please.yml`. It builds with GameCI's Unity images and signs in a separate job. `tool/ci/sign.sh` fails if the certificate isn't the expected one.
-- **The released app is never published on GitHub**, only on Google Play. `publish_play.sh` uploads to the track in the variable `PLAY_TRACK` (default `internal`). Google trusts the workflow on `master` directly, so there is no key.
+- **The released app is never published on GitHub**, only on Google Play. `publish_play.sh` uploads to the track in the variable `PLAY_TRACK` (default `alpha`, the closed test). Google trusts the workflow on `master` directly, so there is no key.
 - The version is in `version.txt` and only release-please changes it. The version code is worked out from it: 1.2.3 is 1002003.
 - The Play listing is in `docs/store/listing/`. Keep it, `docs/store/README.md` and `PRIVACY.md` true when features, permissions or stored data change.
 - CI fails below 90% line coverage of `Domain`, `Net` and `Session`.

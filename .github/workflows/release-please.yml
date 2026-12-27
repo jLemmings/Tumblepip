@@ -109,5 +109,5 @@ jobs:
       - name: Publish
         env:
           PLAY_TOKEN: ${{ steps.play.outputs.token }}
-          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+          TRACK: ${{ vars.PLAY_TRACK || 'alpha' }}
         run: bash tool/ci/publish_play.sh "dist/tumblepip-$VERSION.aab" "$TRACK" "$VERSION"

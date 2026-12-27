@@ -78,4 +78,4 @@ Until this is done, the `play` job of a release and the "Store listing" workflow
    gh workflow run store-listing.yml
    ```
 
-The variable `PLAY_TRACK` chooses where releases go: `internal` (the default), `alpha`, `beta` or `production`. Production needs its own permission for the account above. For new personal developer accounts, Google also asks for a closed test before production; the Play Console shows whether that applies.
+The variable `PLAY_TRACK` chooses where releases go: `alpha` (the closed test, the default), `internal`, `beta` or `production`. Production needs its own permission for the account above. For new personal developer accounts, Google also asks for a closed test before production; the Play Console shows whether that applies.

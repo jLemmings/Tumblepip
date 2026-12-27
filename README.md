@@ -10,7 +10,7 @@ Every branch, `master` included, has its own pre-release on the Releases page, n
 
 ## Publish on Google Play
 
-Changes on `master` update a release pull request. Merging it builds the app and uploads it to Google Play, to internal testing unless the repository variable `PLAY_TRACK` says otherwise. The store listing is updated whenever [docs/store/listing](docs/store/listing) changes on `master`.
+Changes on `master` update a release pull request. Merging it builds the app and uploads it to Google Play, to the closed test unless the repository variable `PLAY_TRACK` says otherwise. The store listing is updated whenever [docs/store/listing](docs/store/listing) changes on `master`.
 
 Both have to be [set up once](docs/setup.md).
 
