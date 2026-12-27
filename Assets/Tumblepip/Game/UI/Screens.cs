@@ -53,7 +53,7 @@ namespace Tumblepip.UI
             Add(Ui.Box("column sheet",
                 Page(
                     Ui.Text(Tr("How to play"), "heading"),
-                    Rule(Tr("Roll"), Tr("Swipe or use the arrows. Pip rolls the die underfoot in that direction. If there is already a die, Pip walks onto it.")),
+                    Rule(Tr("Roll"), ControlStyles.HowTo(app.Saved.Controls) + " " + Tr("Pip rolls the die underfoot in that direction. If there is already a die, Pip walks onto it.")),
                     Rule(Tr("Match"), Tr("Put as many dice next to each other as the number on top: two 2s, three 3s, up to six 6s. They start to sink.")),
                     Rule(Tr("Chain"), Tr("Roll another die with the same number against sinking ones. It sinks too, and each link of the chain is worth more.")),
                     Rule(Tr("Ones"), Tr("A 1 can't match by itself. Roll it next to sinking dice and every other 1 on the board sinks.")),
@@ -75,6 +75,25 @@ namespace Tumblepip.UI
 
         private readonly App _app;
 
+        private static VisualElement Controls(SavedData saved)
+        {
+            var list = Ui.Box("");
+            foreach (var style in ControlStyles.All)
+            {
+                var card = Ui.Button($"controls-{(int)style}", "", () =>
+                {
+                    saved.Controls = style;
+                    for (var i = 0; i < list.childCount; i++) list[i].EnableInClassList("chosen", i == (int)style);
+                }, "mode control");
+                card.EnableInClassList("chosen", style == saved.Controls);
+                card.Add(new ControlPicture(style));
+                card.Add(Ui.Box("mode-text", Ui.Text(ControlStyles.NameOf(style), "mode-title control-title"),
+                    Ui.Text(ControlStyles.AboutOf(style), "mode-rules")));
+                list.Add(card);
+            }
+            return list;
+        }
+
         public SettingsScreen(App app)
         {
             _app = app;
@@ -84,8 +103,8 @@ namespace Tumblepip.UI
                     Ui.Text(Tr("Settings"), "heading"),
                     Ui.Switch("sound", Tr("Sound"), app.Saved.Sound, on => app.Saved.Sound = on),
                     Ui.Switch("vibration", Tr("Vibration"), app.Saved.Vibration, on => app.Saved.Vibration = on),
-                    Ui.Switch("buttons", Tr("Arrow buttons"), app.Saved.Buttons, on => app.Saved.Buttons = on),
-                    Ui.Text(Tr("Swiping always works, with or without the buttons."), "muted"),
+                    Ui.Text(Tr("Controls"), "card-title"),
+                    Controls(app.Saved),
                     Ui.Button("privacy", Tr("Privacy policy"), () => Application.OpenURL(PrivacyPolicy), "quiet"),
                     Ui.Text(Tr("Version {0}", build.Version), "muted"),
                     build.IsDev ? Ui.Text($"{build.branch} · {build.commit}", "muted") : null),
@@ -260,20 +279,58 @@ namespace Tumblepip.UI
     /// <summary>A screen with a board to play on.</summary>
     internal abstract class BoardScreen : Screen
     {
+        private readonly App _controlled;
+        private readonly VisualElement _touch = Ui.Box("fill");
         private readonly VisualElement _popups = Ui.Box("fill");
         private readonly Action _celebrated;
+        private IFollowsGame _follower;
 
         protected BoardScreen(App app)
         {
             Stage = Ui.Box("grow");
-            Pad = new ArrowPad(app.Press, app.Release);
-            Ui.Show(Pad, app.Saved.Buttons);
-            Add(new SwipeArea(app.Press, app.Release));
+            _controlled = app;
+            Add(_touch);
             Add(_popups);
             _celebrated = app.PlaySuccess;
+            UseControls();
         }
 
-        protected ArrowPad Pad { get; }
+        /// <summary>Below or beside the board, for controls that need room.</summary>
+        protected VisualElement PadArea { get; } = Ui.Box("pad-area");
+
+        /// <summary>Those from the settings, also after they changed during a game.</summary>
+        protected void UseControls()
+        {
+            var app = _controlled;
+            app.Release();
+            _touch.Clear();
+            PadArea.Clear();
+            _follower = null;
+            switch (app.Saved.Controls)
+            {
+                case ControlStyle.Stick:
+                    var stick = new FloatingStick(app.Press, app.Release);
+                    _touch.Add(stick);
+                    PadArea.Add(stick.Resting);
+                    break;
+                case ControlStyle.Tap:
+                    var taps = new BoardTaps(app);
+                    _touch.Add(taps);
+                    _follower = taps;
+                    break;
+                case var style:
+                    _touch.Add(new SwipeArea(app.Press, app.Release));
+                    if (style == ControlStyle.Swipe) break;
+                    var pad = new ArrowPad(app.Press, app.Release, style == ControlStyle.PreviewPad ? app.Saved.Look : (Look?)null);
+                    PadArea.Add(pad);
+                    _follower = pad;
+                    break;
+            }
+        }
+
+        /// <summary>Call every frame.</summary>
+        protected void RefreshControls(MatchSession session) =>
+            _follower?.Follow(session.Game, session.Game.PlayerById(session.LocalPlayerId));
 
         /// <param name="isRight">Adds a tick or a cross.</param>
         protected void Popup(string text, Color color, Vector2 position, bool? isRight = null)
@@ -333,7 +390,7 @@ namespace Tumblepip.UI
                 _rivals,
                 _order,
                 Stage,
-                Ui.Box("pad-area", Pad)));
+                PadArea));
             Add(_panel);
         }
 
@@ -365,6 +422,7 @@ namespace Tumblepip.UI
         {
             var game = _session.Game;
             if (game == null) return;
+            RefreshControls(_session);
             var versus = game.Config.IsVersus;
             var me = game.PlayerById(_session.LocalPlayerId);
             if (_kind == PlayKind.Puzzle)
@@ -510,8 +568,23 @@ namespace Tumblepip.UI
                 _kind == PlayKind.Puzzle ? Ui.Button("retry", Tr("Start again"), _app.RetryPuzzle) : null,
                 _kind == PlayKind.Blueprint ? Ui.Button("retry", Tr("Start again"), () => _app.PlayBlueprint(_app.Blueprint.Level)) : null,
                 _kind == PlayKind.Blueprint ? Ui.Button("skip", Tr("Skip"), _app.SkipBlueprint) : null,
+                ControlsButton(),
                 IsSaved ? Ui.Text(Tr("If you leave, your game is saved."), "muted centre") : null,
                 Ui.Button("quit", Tr("Leave game"), () => _app.LeaveSession("")));
+        }
+
+        /// <summary>Every tap is the next style.</summary>
+        private Button ControlsButton()
+        {
+            string Text() => Tr("Controls: {0}", ControlStyles.NameOf(_app.Saved.Controls));
+            Button button = null;
+            button = Ui.Button("controls", Text(), () =>
+            {
+                _app.Saved.Controls = (ControlStyle)(((int)_app.Saved.Controls + 1) % ControlStyles.All.Length);
+                UseControls();
+                button.text = Text();
+            }, "control-switch");
+            return button;
         }
 
         private VisualElement OverPanel(Game game, bool versus)
@@ -598,7 +671,8 @@ namespace Tumblepip.UI
         /// <summary>What the game brought for the garden.</summary>
         private void AddHarvest(VisualElement dialog)
         {
-            var (seeds, before) = _app.Harvest;
+            var (seeds, coins, before) = _app.Harvest;
+            if (coins > 0) dialog.Add(Ui.Box("row centred", new Coin(18), Ui.Text(coins == 1 ? Tr("1 coin") : Tr("{0} coins", coins), "harvest-coins")));
             if (seeds == 0) return;
             var now = _app.Saved.Progress;
             var line = seeds == 1 ? Tr("1 seed for your garden") : Tr("{0} seeds for your garden", seeds);

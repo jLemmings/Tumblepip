@@ -145,7 +145,7 @@ namespace Tumblepip.Tests
         [UnityTest]
         public IEnumerator EveryPageOpensAndCloses()
         {
-            foreach (var page in new[] { "play", "how", "settings", "together", "daily", "puzzles", "computer", "garden" })
+            foreach (var page in new[] { "play", "how", "settings", "together", "daily", "puzzles", "computer", "garden", "shop" })
             {
                 Click(page);
                 yield return Until(() => Has("back"), page);
@@ -162,7 +162,7 @@ namespace Tumblepip.Tests
             _saved.RecordSolo(12345, 12);
             yield return Launch();
             yield return CheckGerman("start");
-            foreach (var page in new[] { "play", "how", "settings", "daily", "puzzles", "computer", "garden", "together" })
+            foreach (var page in new[] { "play", "how", "settings", "daily", "puzzles", "computer", "garden", "shop", "together" })
             {
                 Click(page);
                 yield return CheckGerman(page);
@@ -245,7 +245,7 @@ namespace Tumblepip.Tests
             yield return Until(() => Has("sound"), "the settings");
             yield return null;
             yield return null;
-            foreach (var name in new[] { "sound", "vibration", "buttons" })
+            foreach (var name in new[] { "sound", "vibration" })
             {
                 var row = Root.Q<Toggle>(name);
                 var box = row.Q(className: "unity-toggle__checkmark");
@@ -261,12 +261,102 @@ namespace Tumblepip.Tests
             Click("settings");
             yield return Until(() => Has("sound"), "the settings");
             Root.Q<Toggle>("sound").value = false;
-            Root.Q<Toggle>("buttons").value = false;
+            Click("controls-4");
             yield return Launch();
             Assert.That(_app.Saved.Sound, Is.False);
             Play();
+            yield return Until(() => Has("swipe"), "the game");
+            Assert.That(Has("arrows"), Is.False);
+        }
+
+        private static void Touch<T>(VisualElement target, EventType type, Vector2 position) where T : PointerEventBase<T>, new()
+        {
+            using var e = PointerEventBase<T>.GetPooled(new Event { type = type, mousePosition = position, button = 0 });
+            e.target = target;
+            target.SendEvent(e);
+        }
+
+        [UnityTest]
+        public IEnumerator EveryKindOfControlsMovesPip()
+        {
+            foreach (ControlStyle style in Enum.GetValues(typeof(ControlStyle)))
+            {
+                _saved.Controls = style;
+                _app.PlayPuzzle(0);
+                yield return Until(() => Has("pause"), "the game");
+                yield return null;
+                yield return null;
+                yield return null;
+                var game = _app.Session.Game;
+                var pip = game.Players[0];
+                // The first move of its solution.
+                var y = pip.Y;
+                var (kind, number) = game.Preview(pip, Direction.South);
+                Assert.That(kind, Is.EqualTo(MoveKind.Roll).Or.EqualTo(MoveKind.Walk));
+                var isPad = style == ControlStyle.Arrows || style == ControlStyle.PreviewPad;
+                var target = Root.Q(isPad ? "arrows" : style == ControlStyle.Stick ? "stick" : style == ControlStyle.Tap ? "taps" : "swipe");
+                var from = isPad ? Root.Q(className: "arrow-south").worldBound.center
+                    : style == ControlStyle.Tap ? Root.Q("mark-south").worldBound.center : target.worldBound.center;
+                Touch<PointerDownEvent>(target, EventType.MouseDown, from);
+                if (style == ControlStyle.Stick || style == ControlStyle.Swipe)
+                {
+                    Assert.That(pip.Moves, Is.Zero);
+                    Touch<PointerMoveEvent>(target, EventType.MouseDrag, from + new Vector2(3, 40));
+                }
+                Touch<PointerUpEvent>(target, EventType.MouseUp, from);
+                yield return Until(() => pip.Moves > 0, $"{style} moving");
+                Assert.That(pip.Y, Is.EqualTo(y + 1), style.ToString());
+                if (kind == MoveKind.Roll) Assert.That(game.DieAt(pip.X, pip.Y).Top, Is.EqualTo(number));
+                yield return new WaitForSecondsRealtime(0.6f);
+                Assert.That(pip.Moves, Is.EqualTo(1), $"{style}: a short touch is one move");
+                _app.LeaveSession("");
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AHeldFingerLeadsPipToItsCell()
+        {
+            _saved.Controls = ControlStyle.Tap;
+            // Always the same dice.
+            _app.PlayChallenge(new Challenge(GameMode.Endless, 7, 100));
+            yield return Until(() => Has("pause"), "the game");
+            yield return null;
+            yield return null;
+            var game = _app.Session.Game;
+            var pip = game.Players[0];
+            (int X, int Y) CellAhead(Direction d) => (pip.X + (2 * d.Dx()), pip.Y + (2 * d.Dy()));
+            Vector2 PointOf((int X, int Y) cell) => _app.PanelPointOf(Tumblepip.View.BoardView.CellToWorld(game.Config, cell.X, cell.Y)
+                + (Vector3.up * (game.DieAt(cell.X, cell.Y) == null ? 0 : 1)));
+            // Two steps away and not hidden behind another die.
+            var direction = Directions.All.First(d => game.Preview(pip, d).Kind != MoveKind.None
+                && Tumblepip.View.BoardView.CellAt(game, _app.RayThrough(PointOf(CellAhead(d)))) == CellAhead(d));
+            var (x, y) = CellAhead(direction);
+            var point = PointOf((x, y));
+            var taps = Root.Q("taps");
+            Touch<PointerDownEvent>(taps, EventType.MouseDown, point);
+            yield return Until(() => pip.X == x && pip.Y == y, "Pip arriving");
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.That((pip.X, pip.Y), Is.EqualTo((x, y)), "Pip stays");
+            Touch<PointerUpEvent>(taps, EventType.MouseUp, point);
+        }
+
+        [UnityTest]
+        public IEnumerator ControlsChangeInThePauseMenu()
+        {
+            Play();
             yield return Until(() => Has("arrows"), "the game");
-            Assert.That(Root.Q("arrows").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            foreach (var name in new[] { "pad-middle", "stick", "taps", "swipe", "arrows" })
+            {
+                Click("pause");
+                yield return Until(() => Has("controls"), "the pause menu");
+                Click("controls");
+                Click("resume");
+                yield return null;
+                yield return null;
+                Assert.That(Has(name), Is.True, name);
+            }
+            Assert.That(_saved.Controls, Is.EqualTo(ControlStyle.Arrows));
         }
 
         [UnityTest]
@@ -360,6 +450,7 @@ namespace Tumblepip.Tests
             yield return Until(() => Has("next"), "the result");
             Assert.That(_saved.Seeds, Is.EqualTo(Puzzle.All[0].Start().Dice.Count));
             Assert.That(_saved.SolvedPuzzles, Is.EquivalentTo(new[] { 0 }));
+            Assert.That(_saved.Coins, Is.EqualTo(Shop.PuzzleCoins + (_saved.Seeds / 2)));
             Click("next");
             yield return Until(() => _app.PuzzleIndex == 1 && Has("pause") && !Has("next"), "the next puzzle");
         }
@@ -446,6 +537,67 @@ namespace Tumblepip.Tests
             Click("again");
             yield return Until(() => _app.Session != session && Has("pause"), "another try");
             Assert.That(_app.Challenge?.Code, Is.EqualTo(challenge.Code));
+        }
+
+        [UnityTest]
+        public IEnumerator EveryDayHasOneGift()
+        {
+            Click("collect");
+            yield return null;
+            Assert.That(Has("collect"), Is.False);
+            Assert.That((_saved.Coins, _saved.Gifts), Is.EqualTo((Shop.Gifts[0], 1)));
+            yield return Launch();
+            Assert.That(Has("collect"), Is.False);
+            // The last one was some days ago.
+            _saved.CollectGift(App.Today - 3);
+            yield return Launch();
+            Click("collect");
+            Assert.That(_saved.Coins, Is.EqualTo(Shop.Gifts[0] + Shop.Gifts[1] + Shop.Gifts[2]));
+        }
+
+        [UnityTest]
+        public IEnumerator SkinsCostCoinsOnce()
+        {
+            Click("shop");
+            Click("dice-1");
+            Assert.That(Root.Q<Button>("action").enabledSelf, Is.False, "too expensive");
+            Assert.That(_saved.Buy(DiceSkin.Pastel), Is.False);
+            _saved.AddCoins(300);
+            Click("dice-2");
+            Click("action");
+            Assert.That((_saved.Coins, _saved.DiceSkin), Is.EqualTo((300 - Shop.PriceOf(DiceSkin.Stripes), DiceSkin.Stripes)));
+            Assert.That(Tumblepip.View.DieArt.Skin, Is.EqualTo(DiceSkin.Stripes));
+            Click("world-1");
+            Click("action");
+            var left = _saved.Coins;
+            Assert.That(_saved.World, Is.EqualTo(World.Meadow));
+            foreach (var (item, used) in new[] { ("dice-0", DiceSkin.Paper), ("dice-2", DiceSkin.Stripes) })
+            {
+                Click(item);
+                Click("action");
+                Assert.That((_saved.Coins, _saved.DiceSkin), Is.EqualTo((left, used)), "it is already bought");
+            }
+            yield return Launch();
+            Assert.That((_saved.World, Tumblepip.View.DieArt.Skin), Is.EqualTo((World.Meadow, DiceSkin.Stripes)));
+            Play();
+            yield return Until(() => Has("pause"), "the game");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryLandscapeCanBeBuilt()
+        {
+            _saved.AddCoins(10000);
+            foreach (World world in Enum.GetValues(typeof(World)))
+            {
+                _saved.Buy(world);
+                _saved.World = world;
+                _app.UseSkins();
+                Play();
+                yield return Until(() => Has("pause"), "the game");
+                yield return null;
+                _app.LeaveSession("");
+                yield return null;
+            }
         }
 
         [UnityTest]

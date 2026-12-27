@@ -75,8 +75,8 @@ namespace Tumblepip.UI
             ["Again"] = "Nochmal",
             ["Skip"] = "Überspringen",
             ["Well done!"] = "Gut gemacht!",
-            ["Swipe or use the arrows. Pip rolls the die along. Roll it three times and watch the number on top."] =
-                "Wische oder nutze die Pfeile. Pip rollt den Würfel mit. Rolle ihn dreimal und achte auf die Zahl oben.",
+            ["Pip rolls the die along. Roll it three times and watch the number on top."] =
+                "Pip rollt den Würfel mit. Rolle ihn dreimal und achte auf die Zahl oben.",
             ["Two 2s that touch start to sink. Roll to the right, next to the other 2. It takes three 3s, four 4s and so on."] =
                 "Zwei 2er, die sich berühren, versinken. Rolle nach rechts, neben die andere 2. Bei 3ern braucht es drei, bei 4ern vier und so weiter.",
             ["The 3s are sinking. Roll another 3 against them, to the right, before they are gone. That is a chain, and it's worth more."] =
@@ -122,8 +122,8 @@ namespace Tumblepip.UI
 
             // How to play
             ["Roll"] = "Rollen",
-            ["Swipe or use the arrows. Pip rolls the die underfoot in that direction. If there is already a die, Pip walks onto it."] =
-                "Wische oder nutze die Pfeile. Pip rollt den Würfel unter sich in diese Richtung. Liegt dort schon ein Würfel, läuft Pip auf ihn.",
+            ["Pip rolls the die underfoot in that direction. If there is already a die, Pip walks onto it."] =
+                "Pip rollt den Würfel unter sich in diese Richtung. Liegt dort schon ein Würfel, läuft Pip auf ihn.",
             ["Match"] = "Kombinieren",
             ["Put as many dice next to each other as the number on top: two 2s, three 3s, up to six 6s. They start to sink."] =
                 "Bringe so viele Würfel nebeneinander, wie die Zahl oben zeigt: zwei 2er, drei 3er, bis zu sechs 6er. Dann versinken sie.",
@@ -143,8 +143,23 @@ namespace Tumblepip.UI
             // Settings
             ["Sound"] = "Ton",
             ["Vibration"] = "Vibration",
-            ["Arrow buttons"] = "Pfeiltasten",
-            ["Swiping always works, with or without the buttons."] = "Wischen geht immer, mit oder ohne Tasten.",
+            ["Controls"] = "Steuerung",
+            ["Controls: {0}"] = "Steuerung: {0}",
+            ["Arrows"] = "Pfeile",
+            ["Preview pad"] = "Vorschau-Kreuz",
+            ["Floating stick"] = "Freier Stick",
+            ["Tap the board"] = "Feld antippen",
+            ["Only swiping"] = "Nur wischen",
+            ["Four buttons. Swiping works too."] = "Vier Tasten. Wischen geht auch.",
+            ["The buttons show which number comes up. Swiping works too."] = "Die Tasten zeigen, welche Zahl nach oben kommt. Wischen geht auch.",
+            ["It appears wherever your thumb lands."] = "Er erscheint dort, wo dein Daumen landet.",
+            ["Tap a cell beside Pip. Keep your finger down to go further."] = "Tippe auf ein Feld neben Pip. Halte den Finger unten, um weiter zu gehen.",
+            ["No buttons. Swipe anywhere."] = "Keine Tasten. Wische irgendwo.",
+            ["Put your thumb down anywhere and push the stick."] = "Setze den Daumen irgendwo auf und schiebe den Stick.",
+            ["Tap a cell beside Pip."] = "Tippe auf ein Feld neben Pip.",
+            ["Swipe in any direction."] = "Wische in eine Richtung.",
+            ["Swipe or use the arrows."] = "Wische oder nutze die Pfeile.",
+            ["There are other controls in the settings."] = "In den Einstellungen gibt es noch andere Steuerungen.",
             ["Privacy policy"] = "Datenschutzerklärung",
             ["Version {0}"] = "Version {0}",
 
@@ -233,6 +248,34 @@ namespace Tumblepip.UI
             ["The 3 sinks with the others. That's a chain!"] = "Die 3 versinkt mit den anderen. Das ist eine Kette!",
             ["All the other 1s are sinking too."] = "Alle anderen 1er versinken auch.",
             ["Pushed together, the two 2s sink."] = "Zusammengeschoben versinken die beiden 2er.",
+
+            // Shop and gifts
+            ["Shop"] = "Shop",
+            ["Dice"] = "Würfel",
+            ["Landscapes"] = "Landschaften",
+            ["Earn coins by playing, solving puzzles and coming back every day. They never cost real money."] = "Münzen gibt es fürs Spielen, für gelöste Rätsel und jeden Tag, an dem du vorbeischaust. Sie kosten nie echtes Geld.",
+            ["Paper"] = "Papier",
+            ["Pastel"] = "Pastell",
+            ["Stripes"] = "Streifen",
+            ["Confetti"] = "Konfetti",
+            ["Midnight"] = "Mitternacht",
+            ["Royal"] = "Königlich",
+            ["Sunset"] = "Abendrot",
+            ["Meadow"] = "Wiese",
+            ["Winter"] = "Winter",
+            ["Island"] = "Insel",
+            ["Night"] = "Nacht",
+            ["{0} coins missing"] = "es fehlen {0} Münzen",
+            ["In use"] = "In Gebrauch",
+            ["Use"] = "Benutzen",
+            ["Buy for {0} coins"] = "Für {0} Münzen kaufen",
+            ["Good to see you!"] = "Schön, dass du da bist!",
+            ["Here is your gift for today. There is another one tomorrow."] = "Hier ist dein Geschenk für heute. Morgen gibt es wieder eins.",
+            ["Collect {0} coins"] = "{0} Münzen abholen",
+            ["+{0} coins"] = "+{0} Münzen",
+            ["1 coin"] = "1 Münze",
+            ["{0} coins"] = "{0} Münzen",
+            ["More puzzles"] = "Noch mehr Rätsel",
 
             // In the game
             [" (away)"] = " (weg)",

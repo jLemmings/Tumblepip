@@ -27,8 +27,9 @@ All under `Assets/Tumblepip/`, one assembly per folder:
 - `Domain/`: the rules. No Unity, no clock, no `System.Random`. `Game.cs` has what all modes share, `GameModes.cs` what Territory, Countdown, Orders and Blueprint add. `Blueprint.cs` generates that mode's levels.
 - `Net/`: sockets and finding games. No Unity. Sockets run on background threads; everything public is for the main thread.
 - `Session/`: `MatchSession` is a game as the screens see it. `LocalSession` runs every game on this phone (solo modes, daily, puzzles, blueprints, against the computer), `TutorialSession` is the introduction, `HostSession` runs a game for others, `GuestSession` shows the host's.
-  `Garden.cs` says what grows and unlocks, `Look.cs` what a Pip wears, `Challenge.cs` turns dice and a score into a code.
+  `Garden.cs` says what grows and unlocks, `Look.cs` what a Pip wears, `Challenge.cs` turns dice and a score into a code, `Shop.cs` has the prices and how coins are earned.
 - `Game/`: the app. `App.cs` connects everything, `View/` draws the board and the paper landscape behind it (`Scenery.cs`), `UI/` has the screens (UI Toolkit, styled in `Resources/Style.uss`), `Device/` has sound, saved data and Android features.
+  The ways to steer are in `UI/ControlStyles.cs` and `UI/Controls.cs`. They ask `Game.Preview` what a move would do, which uses the same code as the move itself.
 - `Game/UI/Words.cs`: the German texts. English is the key, in the code as `Tr("...")`.
 - `Editor/ProjectSetup.cs`: creates the scene, materials, icon and player settings. Change them there and run it, not by hand in the editor.
 - `Tests/`: EditMode for rules, network and sessions. PlayMode uses the whole app through its buttons.
@@ -46,7 +47,9 @@ All under `Assets/Tumblepip/`, one assembly per folder:
 - **Stay on target SDK 36** until the app asks for `ACCESS_LOCAL_NETWORK`. From 37 on, Android blocks other phones on the Wi-Fi without it.
 - **Don't use `GameObject.CreatePrimitive`.** It needs physics, which builds leave out. Use `Paint.Primitive`.
 - **Load materials from `Resources`,** not with `Shader.Find`: builds drop shaders that no asset uses.
-- **Everything looks like cut paper.** Colours are in `Palette.cs` and `Style.uss`. `Paper.cs` draws buttons, cards and sheets: set their colour with `--paper`, not `background-color`.
+- **Coins never cost real money.** The store texts and the privacy policy promise it.
+- **New puzzles go at the end of `Puzzle.All`,** because phones remember the solved ones by their place.
+- **Everything looks like cut paper.** Colours are in `Palette.cs` and `Style.uss`, those of the dice and landscapes from the shop in `Skins.cs`. The front hill of a landscape has to be dark, because light text stands on it. `Paper.cs` draws buttons, cards and sheets: set their colour with `--paper`, not `background-color`.
 - **Bold is a font of its own:** use `Grandstander-ExtraBold`, not `-unity-font-style`. Keep the font's licence next to it.
 - **Every text on screen goes through `Tr`** with a literal, and gets German in `Words.cs`. A test compares both. Swiss German is made from it by replacing "ß".
 - **The name "Devil Dice", its characters, art and music belong to others.** Never use them, in the store texts either.

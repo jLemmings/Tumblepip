@@ -22,7 +22,7 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .menu { width: 100%; max-width: 420px; align-self: center; }
 .signs { justify-content: space-between; align-items: flex-start; height: 84px; }
 .bottom { margin-top: 6px; justify-content: space-between; }
-.bottom > .button { padding: 5px 10px 0 10px; font-size: 16px; }
+.bottom > .button { padding: 5px 7px 0 7px; font-size: 16px; }
 
 .page { flex-grow: 1; flex-shrink: 1; width: 100%; max-width: 560px; align-self: center; }
 
@@ -99,6 +99,16 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .pad { width: 196px; height: 196px; }
 .arrow { position: absolute; width: 62px; height: 62px; --paper: rgb(255, 241, 214); --lift: 5; }
 .arrow-pressed { translate: 2px 3px; --paper: rgb(255, 211, 79); --lift: 1; }
+.arrow-blocked { opacity: 0.4; }
+.pad-side { flex-grow: 1; align-items: center; justify-content: center; }
+.pad-middle { position: absolute; left: 75px; top: 75px; opacity: 0.6; }
+.stick { width: 150px; height: 150px; margin: 23px; opacity: 0.55; }
+.move-mark { position: absolute; align-items: center; justify-content: center; opacity: 0.92; }
+.control { --paper: rgb(252, 230, 190); padding: 8px 12px 6px 12px; margin: 3px 0 7px 0; }
+.control.chosen { --paper: rgb(255, 211, 79); color: rgb(75, 47, 87); }
+.control-title { font-size: 18px; }
+.control-switch { font-size: 16px; padding-left: 4px; padding-right: 4px; }
+.landscape .control-switch { font-size: 14px; }
 .arrow-north { left: 67px; top: 0; }
 .arrow-south { left: 67px; bottom: 0; }
 .arrow-west { left: 0; top: 67px; }
@@ -129,6 +139,29 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .seeds-bar { height: 7px; background-color: rgb(63, 165, 118); }
 .look { width: 48px; height: 52px; margin: 3px 0 7px 0; padding: 3px 3px 7px 3px; align-items: center; justify-content: center; }
 .look.chosen { --paper: rgb(255, 211, 79); }
+.dark-sky .score, .dark-sky .status, .dark-sky .best { color: rgb(255, 244, 222); }
+.dark-sky .hurry { color: rgb(255, 156, 138); }
+
+.coin { flex-shrink: 0; margin-right: 6px; }
+.harvest-coins { margin-top: 2px; -unity-font-definition: resource("Grandstander-ExtraBold"); }
+.shop-preview { height: 104px; margin-bottom: 6px; overflow: hidden; }
+.shop-die { margin: 0 4px; rotate: -3deg; }
+.shelf { justify-content: space-between; }
+.shop-tile { width: 49px; height: 66px; margin: 2px 0 6px 0; padding: 5px 0 4px 0; align-items: center; justify-content: space-between; }
+.shop-tile.chosen { --paper: rgb(255, 211, 79); color: rgb(75, 47, 87); }
+.shop-world { width: 40px; height: 36px; overflow: hidden; }
+.shop-price { font-size: 14px; }
+.shop-hint { margin: 2px 0; }
+.shop-footer { flex-shrink: 0; }
+.landscape .shop-footer { flex-direction: row; }
+.landscape .shop-footer > .button { width: 48%; margin-left: 1%; margin-right: 1%; }
+.landscape .shop-preview { height: 58px; }
+.gifts { justify-content: space-between; margin-bottom: 8px; }
+.gift { width: 35px; height: 56px; padding: 7px 0 3px 0; margin: 0; align-items: center; justify-content: space-between; }
+.gift > .coin { margin-right: 0; }
+.gift-today { --paper: rgb(255, 211, 79); }
+.gift-coins { font-size: 14px; }
+
 .landscape .garden { width: 50%; align-self: flex-end; }
 
 .overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; align-items: center; justify-content: center; background-color: rgba(75, 47, 87, 0.6); }
@@ -141,3 +174,4 @@ Label { padding: 0; margin: 0; white-space: normal; }
 .big-score { font-size: 54px; -unity-font-definition: resource("Grandstander-ExtraBold"); -unity-text-align: middle-center; margin-bottom: -6px; }
 .harvest { color: rgb(38, 115, 79); margin-bottom: 4px; }
 .result { font-size: 18px; padding: 8px 0 3px 0; margin-bottom: 9px; --lift: 3; }
+.gift-panel { display: flex; }

@@ -53,6 +53,7 @@ namespace Tumblepip
         private int _seeds;
         private int _chain;
         private Progress _before;
+        private int _coinsBefore;
         private Challenge? _afterTutorial;
 
         private const string StorePage = "https://play.google.com/store/apps/details?id=ch.joshuahemmings.tumblepip";
@@ -93,11 +94,10 @@ namespace Tumblepip
             Saved = SavedOverride ?? new SavedData();
             Build = BuildInfo.Load();
             Application.targetFrameRate = 60;
-            _camera.Camera.backgroundColor = Palette.Background;
-            _scenery = Scenery.Create(_camera.Camera, Scenery.Place.Home);
             _root = _document.rootVisualElement;
             _root.styleSheets.Add(Resources.Load<StyleSheet>("Style"));
             _root.AddToClassList("root");
+            UseSkins();
             _back.performed += _ => _screen?.Back();
             _back.Enable();
         }
@@ -177,6 +177,37 @@ namespace Tumblepip
         {
             Saved.Look = look;
             _scenery.Dress(look);
+        }
+
+        public void ShowShop() => Show(new ShopScreen(this));
+
+        /// <summary>Shows the dice and the landscape that the player chose in the shop.</summary>
+        public void UseSkins()
+        {
+            DieArt.Skin = Saved.DiceSkin;
+            Palette.Use(Saved.World);
+            _camera.Camera.backgroundColor = Palette.Background;
+            _root.EnableInClassList("dark-sky", Palette.IsDark);
+            if (_scenery != null)
+            {
+                // It is still there until the end of the frame.
+                _scenery.gameObject.SetActive(false);
+                Destroy(_scenery.gameObject);
+            }
+            _scenery = Scenery.Create(_camera.Camera, _screen == null ? Scenery.Place.Home : Scenery.Place.Page, Saved.World);
+            _scenery.Grow(Garden.GrownWith(Saved.Seeds), false);
+            _scenery.Dress(Saved.Look);
+            _board.Rebuild();
+        }
+
+        /// <summary>Whether today's gift is still there. Beginners get to know the game first.</summary>
+        public bool HasGift => Saved.KnowsRules && Shop.HasGift(Today, Saved.LastGiftDay);
+
+        public void CollectGift()
+        {
+            if (!HasGift) return;
+            Saved.CollectGift(Today);
+            PlaySuccess();
         }
 
         public void ShowChallenge()
@@ -320,7 +351,13 @@ namespace Tumblepip
         }
 
         /// <summary>What the last game brought for the garden.</summary>
-        public (int Seeds, Progress Before) Harvest => (Saved.Seeds - _before.Seeds, _before);
+        public (int Seeds, int Coins, Progress Before) Harvest => (Saved.Seeds - _before.Seeds, Saved.Coins - _coinsBefore, _before);
+
+        private void StartHarvest()
+        {
+            _before = Saved.Progress;
+            _coinsBefore = Saved.Coins;
+        }
 
         private void KeepSeeds()
         {
@@ -441,7 +478,7 @@ namespace Tumblepip
             _session?.Dispose();
             _session = session;
             (session as LocalSession)?.Wear(Saved.Look);
-            _before = Saved.Progress;
+            StartHarvest();
             Kind = kind;
             _wasOver = false;
             _session.Matched += OnMatched;
@@ -479,7 +516,7 @@ namespace Tumblepip
                 case SessionPhase.Playing when !(_screen is BoardScreen) || _wasOver:
                     _wasOver = false;
                     KeepSeeds();
-                    _before = Saved.Progress;
+                    StartHarvest();
                     _board.Clear();
                     Show(NewBoardScreen());
                     break;
@@ -498,6 +535,7 @@ namespace Tumblepip
             KeepSeeds();
             // What was solved has its own sound.
             if (Kind != PlayKind.Tutorial && !game.IsSolved) Sound(_sounds.Over);
+            if (HasWon(game)) Saved.AddCoins(Shop.WinCoins);
             switch (Kind)
             {
                 case PlayKind.Solo:
@@ -506,9 +544,11 @@ namespace Tumblepip
                         (_screen as PlayScreen)?.SetRecord();
                     break;
                 case PlayKind.Daily:
+                    Saved.AddCoins(Shop.DailyGameCoins);
                     Saved.FinishDaily(_day, game.Players[0].Score, game.Players[0].BestChain);
                     break;
                 case PlayKind.Puzzle when game.IsSolved:
+                    if (!Saved.SolvedPuzzles.Contains(PuzzleIndex)) Saved.AddCoins(Shop.PuzzleCoins);
                     Saved.MarkSolved(PuzzleIndex);
                     break;
                 case PlayKind.Blueprint:
@@ -516,6 +556,7 @@ namespace Tumblepip
                     {
                         Saved.BlueprintsSolved++;
                         Saved.AddSeeds(Garden.BlueprintSeeds, 0);
+                        Saved.AddCoins(Shop.BlueprintCoins);
                     }
                     Saved.BlueprintLevel = Mathf.Max(Saved.BlueprintLevel, Blueprint.Level + 1);
                     if (game.Players[0].Moves <= Blueprint.Solution.Length) Saved.BlueprintStars++;
@@ -524,6 +565,16 @@ namespace Tumblepip
                     Saved.KnowsRules = true;
                     break;
             }
+        }
+
+        /// <summary>Alone at the top, against others.</summary>
+        private bool HasWon(Game game)
+        {
+            var me = game.PlayerById(_session.LocalPlayerId);
+            if (!game.Config.IsVersus || me == null || game.Players.Count < 2) return false;
+            foreach (var other in game.Players)
+                if (other != me && game.ScoreOf(other) >= game.ScoreOf(me)) return false;
+            return true;
         }
 
         private static string Explain(CloseReason reason) => reason switch
@@ -549,8 +600,17 @@ namespace Tumblepip
         }
 
         /// <summary>Where on the screen something above this cell is.</summary>
-        private Vector2 PanelPositionOf(int x, int y) => RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel,
-            BoardView.CellToWorld(_session.Game.Config, x, y) + (Vector3.up * 1.3f), _camera.Camera);
+        private Vector2 PanelPositionOf(int x, int y) =>
+            PanelPointOf(BoardView.CellToWorld(_session.Game.Config, x, y) + (Vector3.up * 1.3f));
+
+        public Vector2 PanelPointOf(Vector3 world) => RuntimePanelUtils.CameraTransformWorldToPanel(_root.panel, world, _camera.Camera);
+
+        /// <summary>From the camera through this point of the screen.</summary>
+        public Ray RayThrough(Vector2 panel)
+        {
+            var all = _root.worldBound;
+            return _camera.Camera.ViewportPointToRay(new Vector2((panel.x - all.x) / all.width, 1 - ((panel.y - all.y) / all.height)));
+        }
 
         private void Sound(Action play)
         {

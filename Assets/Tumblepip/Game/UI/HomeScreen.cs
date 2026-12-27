@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Tumblepip.Session;
 using Tumblepip.View;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -74,6 +75,7 @@ namespace Tumblepip.UI
                 Ui.Box("row bottom",
                     Ui.Button("how", Tr("How to play"), app.ShowHelp, "quiet on-dark"),
                     Ui.Button("garden", Tr("Garden"), app.ShowGarden, app.HasNewInGarden ? "primary" : "quiet on-dark"),
+                    Ui.Button("shop", Tr("Shop"), app.ShowShop, "quiet on-dark"),
                     Ui.Button("settings", Tr("Settings"), app.ShowSettings, "quiet on-dark")));
             menu.RegisterCallback<GeometryChangedEvent>(_ => _path.MarkDirtyRepaint());
             Add(Ui.Box("column safe home",
@@ -83,6 +85,33 @@ namespace Tumblepip.UI
                     app.Build.IsDev ? Ui.Text("DEV", "badge") : null),
                 Ui.Box("grow"),
                 menu));
+            if (app.HasGift) Add(GiftPanel());
+        }
+
+        /// <summary>The gifts of a week, with today's to collect.</summary>
+        private VisualElement GiftPanel()
+        {
+            var today = _app.Saved.Gifts % Shop.Gifts.Count;
+            var days = Ui.Box("row gifts");
+            for (var i = 0; i < Shop.Gifts.Count; i++)
+            {
+                days.Add(Ui.Box(i == today ? "card gift gift-today" : "card gift",
+                    i < today ? (VisualElement)new Mark(true, 20) : new Coin(20), Ui.Text(Shop.Gifts[i].ToString(), "gift-coins")));
+            }
+            var coins = Shop.Gifts[today];
+            var panel = Ui.Box("overlay gift-panel");
+            panel.pickingMode = PickingMode.Position;
+            panel.Add(Ui.Box("dialog",
+                Ui.Text(Tr("Good to see you!"), "heading"),
+                Ui.Text(Tr("Here is your gift for today. There is another one tomorrow."), "muted centre"),
+                days,
+                Ui.Button("collect", Tr("Collect {0} coins", coins), () =>
+                {
+                    _app.CollectGift();
+                    panel.RemoveFromHierarchy();
+                    Add(new Celebration(Tr("+{0} coins", coins), layout.size / 2));
+                }, "primary")));
+            return panel;
         }
 
         public override void Back() => Application.Quit();
@@ -134,7 +163,7 @@ namespace Tumblepip.UI
         {
             var width = context.visualElement.layout.width;
             var painter = context.painter2D;
-            painter.strokeColor = Palette.Ink;
+            painter.strokeColor = Palette.OnSky;
             painter.lineWidth = 2.5f;
             painter.BeginPath();
             for (var i = -2; i <= 26; i++)

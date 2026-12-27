@@ -105,9 +105,10 @@ namespace Tumblepip.UI
         {
             _app = app;
             var solved = app.Saved.SolvedPuzzles;
-            var tiles = Ui.Box("tiles");
+            VisualElement first = Ui.Box("tiles"), second = Ui.Box("tiles");
             for (var i = 0; i < Puzzle.All.Count; i++)
             {
+                var tiles = i < Puzzle.SecondPart ? first : second;
                 var index = i;
                 tiles.Add(Ui.Button($"puzzle-{i + 1}", (i + 1).ToString(), () => app.PlayPuzzle(index),
                     solved.Contains(i) ? "tile chosen" : "tile"));
@@ -117,7 +118,9 @@ namespace Tumblepip.UI
                     Ui.Text(Tr("Puzzles"), "heading"),
                     Ui.Text(Tr("Make all dice sink before you run out of moves. Take your time: nothing happens until you move."), "muted"),
                     Ui.Text(Tr("{0} of {1} solved", solved.Count, Puzzle.All.Count), "card-title"),
-                    tiles),
+                    first,
+                    Ui.Text(Tr("More puzzles"), "card-title"),
+                    second),
                 Ui.Button("back", Tr("Back"), Back)));
         }
 

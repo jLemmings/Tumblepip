@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Tumblepip.Session;
 using UnityEngine;
 
 namespace Tumblepip.View
@@ -18,9 +19,42 @@ namespace Tumblepip.View
 
         private static Mesh _mesh;
         private static Texture2D _texture;
+        private static DiceSkin _skin;
+        private static readonly Dictionary<(DiceSkin, int), Texture2D> Sides = new Dictionary<(DiceSkin, int), Texture2D>();
 
         public static Mesh Mesh => _mesh != null ? _mesh : _mesh = BuildMesh();
         public static Texture2D Texture => _texture != null ? _texture : _texture = BuildTexture();
+
+        /// <summary>How dice look from now on.</summary>
+        public static DiceSkin Skin
+        {
+            get => _skin;
+            set
+            {
+                if (_skin == value) return;
+                _skin = value;
+                if (_texture == null) return;
+                Object.Destroy(_texture);
+                _texture = null;
+                Paint.RefreshDie();
+            }
+        }
+
+        /// <summary>The colour of a number on the dice.</summary>
+        public static Color ColourOf(int number) => DiceLook.Of(_skin).ColourOf(number);
+
+        /// <summary>A flat picture of one side.</summary>
+        public static Texture2D SideOf(DiceSkin skin, int number)
+        {
+            if (Sides.TryGetValue((skin, number), out var side) && side != null) return side;
+            const int size = 128;
+            side = NewTexture($"Side {number}", size, size);
+            var pixels = new Color[size * size];
+            Draw(pixels, 0, size, size, DiceLook.Of(skin), number);
+            side.SetPixels(pixels);
+            side.Apply(true, true);
+            return Sides[(skin, number)] = side;
+        }
 
         /// <summary>The rotation that shows <paramref name="o"/>.</summary>
         public static Quaternion RotationOf(Domain.Orientation o) =>
@@ -80,39 +114,39 @@ namespace Tumblepip.View
 
         private static Texture2D BuildTexture()
         {
-            var texture = new Texture2D(FacePixels * 3, FacePixels * 2, TextureFormat.RGBA32, true)
-            {
-                name = "Die faces",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                anisoLevel = 4,
-            };
-            var grain = new System.Random(1);
+            var texture = NewTexture("Die faces", FacePixels * 3, FacePixels * 2);
             var pixels = new Color[texture.width * texture.height];
             for (var face = 0; face < 6; face++)
-            {
-                var background = Palette.Face(face + 1);
-                var dots = Dots(face + 1);
-                var radius = face == 0 ? 0.17f : 0.105f;
-                for (var y = 0; y < FacePixels; y++)
-                {
-                    for (var x = 0; x < FacePixels; x++)
-                    {
-                        var p = new Vector2((x + 0.5f) / FacePixels, (y + 0.5f) / FacePixels);
-                        var coverage = 0f;
-                        foreach (var dot in dots)
-                            coverage = Mathf.Max(coverage, Mathf.Clamp01(((radius - Vector2.Distance(p, dot)) * FacePixels) + 0.5f));
-                        // A lighter edge where the paper is folded.
-                        var edge = Mathf.Min(Mathf.Min(p.x, 1 - p.x), Mathf.Min(p.y, 1 - p.y));
-                        var paper = Color.Lerp(background, Color.white, edge < 0.035f ? 0.45f : (float)grain.NextDouble() * 0.05f);
-                        pixels[((((face / 3) * FacePixels) + y) * texture.width) + ((face % 3) * FacePixels) + x] =
-                            Color.Lerp(paper, Palette.DiePip, coverage);
-                    }
-                }
-            }
+                Draw(pixels, ((face / 3) * FacePixels * texture.width) + ((face % 3) * FacePixels), texture.width, FacePixels, DiceLook.Of(_skin), face + 1);
             texture.SetPixels(pixels);
             texture.Apply(true, true);
             return texture;
+        }
+
+        private static Texture2D NewTexture(string name, int width, int height) => new Texture2D(width, height, TextureFormat.RGBA32, true)
+        {
+            name = name,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 4,
+        };
+
+        private static void Draw(Color[] pixels, int start, int stride, int size, DiceLook look, int number)
+        {
+            var grain = new System.Random(number);
+            var dots = Dots(number);
+            var radius = number == 1 ? 0.17f : 0.105f;
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                    var coverage = 0f;
+                    foreach (var dot in dots)
+                        coverage = Mathf.Max(coverage, Mathf.Clamp01(((radius - Vector2.Distance(p, dot)) * size) + 0.5f));
+                    pixels[start + (y * stride) + x] = look.At(number, p, coverage, (float)grain.NextDouble());
+                }
+            }
         }
 
         /// <summary>Where the dots of a number are, from 0 to 1.</summary>

@@ -9,6 +9,15 @@ namespace Tumblepip.Domain
         West,
     }
 
+    /// <summary>What a move does to the dice.</summary>
+    public enum MoveKind
+    {
+        None,
+        Walk,
+        Roll,
+        Push,
+    }
+
     public static class Directions
     {
         public static readonly Direction[] All =

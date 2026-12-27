@@ -30,11 +30,39 @@ namespace Tumblepip.View
         public static Vector3 CellToWorld(GameConfig config, int x, int y) =>
             new Vector3(x - ((config.Width - 1) / 2f), 0, ((config.Height - 1) / 2f) - y);
 
+        /// <summary>The cell whose die or floor is seen along this ray, or null beside the board.</summary>
+        public static (int X, int Y)? CellAt(Game game, Ray ray)
+        {
+            (int X, int Y)? found = null;
+            var nearest = float.PositiveInfinity;
+            foreach (var die in game.Dice)
+            {
+                var height = game.HeightOf(die) / (float)Game.FullHeight;
+                var box = new Bounds(CellToWorld(game.Config, die.X, die.Y) + (Vector3.up * (height / 2)), new Vector3(1, height, 1));
+                if (!box.IntersectRay(ray, out var distance) || distance >= nearest) continue;
+                nearest = distance;
+                found = (die.X, die.Y);
+            }
+            if (found != null || !new Plane(Vector3.up, Vector3.zero).Raycast(ray, out var floor)) return found;
+            var point = ray.GetPoint(floor);
+            var x = Mathf.RoundToInt(point.x + ((game.Config.Width - 1) / 2f));
+            var y = Mathf.RoundToInt(((game.Config.Height - 1) / 2f) - point.z);
+            return x >= 0 && y >= 0 && x < game.Config.Width && y < game.Config.Height ? (x, y) : ((int, int)?)null;
+        }
+
         /// <summary>Forgets the players, whose colours or owner may differ next time.</summary>
         public void Clear()
         {
             foreach (var pip in _pips.Values) Destroy(pip.gameObject);
             _pips.Clear();
+        }
+
+        /// <summary>After the colours of the landscape changed.</summary>
+        public void Rebuild()
+        {
+            _width = 0;
+            if (_next != null) Destroy(_next.gameObject);
+            _next = null;
         }
 
         /// <param name="seats">Who wears what. Without them, everyone looks plain.</param>
@@ -108,7 +136,7 @@ namespace Tumblepip.View
             _goalsOf = game;
             for (var i = 0; i < _goals.Count; i++)
             {
-                var color = Palette.Face(game.Goals[i].Number);
+                var color = DieArt.ColourOf(game.Goals[i].Number);
                 var glow = game.IsSolved ? 0.9f + (0.3f * Mathf.Sin(Time.time * 6)) : 0;
                 Paint.Glow(_goals[i], color, color * glow);
             }
@@ -248,7 +276,7 @@ namespace Tumblepip.View
             {
                 case DiePhase.Sinking:
                     var pulse = 0.22f + (0.12f * Mathf.Sin(Time.time * 7)) + (0.25f * (1 - HeightOf(game, die, fraction)));
-                    Paint.Glow(view, Color.white, Palette.Face(die.Top) * pulse + (Color.white * pulse * 0.5f));
+                    Paint.Glow(view, Color.white, DieArt.ColourOf(die.Top) * pulse + (Color.white * pulse * 0.5f));
                     break;
                 case DiePhase.Rising:
                     Paint.Glow(view, Color.Lerp(new Color(0.45f, 0.45f, 0.5f), Color.white,

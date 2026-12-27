@@ -12,12 +12,13 @@ Doch aus dem Boden kommen immer neue Würfel, und immer schneller. Ist das Feld 
 • Tagesspiel: Alle starten mit den gleichen Würfeln und haben einen Versuch
 • Fordere andere heraus, egal wo sie sind: Schicke einen kurzen Code mit den gleichen Würfeln und deiner Punktzahl
 • Jeder versenkte Würfel lässt deinen Garten wachsen und bringt Hüte und Blätter für Pip
-• 24 Rätsel ohne Zeitdruck
+• 60 Rätsel ohne Zeitdruck
+• Verdiene Münzen beim Spielen und mit einem kleinen Geschenk am Tag und hole dir dafür neue Würfel und Landschaften
 • Spiele gegen den Computer in drei Schwierigkeiten
 • Bis zu vier Personen im selben WLAN, jede am eigenen Handy
 • Versus: Wer nach drei Minuten die meisten Punkte hat, gewinnt
 • Revier: Versinkende Würfel färben das Feld, und die meisten Felder gewinnen
 • Koop: Haltet das Feld gemeinsam frei oder erfüllt zusammen Aufträge
-• Wische irgendwo auf dem Bildschirm oder nutze die Pfeiltasten
-• Keine Werbung, keine Käufe und kein Konto
+• Wähle deine Steuerung: Pfeile, ein Kreuz mit Vorschau auf die nächste Zahl, ein freier Stick, Tippen aufs Feld oder nur Wischen
+• Keine Werbung, keine Käufe mit echtem Geld und kein Konto
 • Funktioniert offline

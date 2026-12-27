@@ -76,6 +76,9 @@ namespace Tumblepip.View
         private readonly List<Transform> _sails = new List<Transform>();
         private PipView _friend;
         private bool? _isWide;
+        private readonly List<(Transform Item, float X, float Y, float Speed)> _snow = new List<(Transform, float, float, float)>();
+        private readonly List<(Transform Item, float Size)> _stars = new List<(Transform, float)>();
+        private World _world;
         private float _pipX = -0.12f;
         private float _pipFrom = -0.12f;
         private float _step = 1;
@@ -83,13 +86,14 @@ namespace Tumblepip.View
         private float _jump;
         private Direction _heading = Direction.South;
 
-        public static Scenery Create(Camera camera, Place place)
+        public static Scenery Create(Camera camera, Place place, World world = World.Sunset)
         {
             var scenery = new GameObject("Scenery").AddComponent<Scenery>();
             scenery.transform.SetParent(camera.transform, false);
             scenery.transform.localPosition = Vector3.forward * Distance;
             scenery.transform.localScale = Vector3.one * (Distance * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2));
             scenery._camera = camera;
+            scenery._world = world;
             scenery.Build();
             scenery.Show(place);
             scenery.Arrange(1);
@@ -146,6 +150,7 @@ namespace Tumblepip.View
                 if (at.x > edge) at.x = -edge;
                 cloud.localPosition = at;
             }
+            MoveWeather();
             if (_place != Place.Home) return;
             MovePip();
             ShowGarden();
@@ -237,11 +242,74 @@ namespace Tumblepip.View
                 Shape(hill, Color.Lerp(behind, Palette.Ink, 0.25f), 0.01f, Strip(Shapes[i], 0.014f));
                 Shape(hill, Palette.Hill(i), 0, Strip(Shapes[i], 0));
             }
-            foreach (var (hill, x, size) in Trees) BuildTree(_parts[hill + 1], x, Shapes[hill](x), size);
+            foreach (var (hill, x, size) in Trees)
+            {
+                if (_world == World.Island && hill > 0) BuildBoat(_parts[hill + 1], x, Shapes[hill](x), size);
+                else BuildTree(_parts[hill + 1], x, Shapes[hill](x), size);
+            }
+            if (_world == World.Night) BuildNight();
+            if (_world == World.Winter) BuildSnow();
 
             _garden = Group("Garden", _parts[1], 0);
             _pipPlace = Group("Pip", _parts[1], 0);
             _pip = PipView.Create(_pipPlace, 0, true);
+        }
+
+        private static void BuildBoat(Transform wave, float x, float y, float size)
+        {
+            var boat = Group("Boat", wave, 0.011f);
+            boat.localPosition += new Vector3(x, y - 0.02f, 0);
+            boat.localScale = Vector3.one * size;
+            Shape(boat, Palette.Acorn, 0, new List<Vector2[]> { new[] { new Vector2(-0.3f, 0), new Vector2(-0.42f, 0.3f), new Vector2(0.42f, 0.3f), new Vector2(0.3f, 0) } });
+            Shape(boat, Palette.Ink, 0, Quad(-0.02f, 0.3f, 0.02f, 1));
+            Shape(boat, Palette.Sheet, 0, new List<Vector2[]> { new[] { new Vector2(0.05f, 0.38f), new Vector2(0.05f, 1), new Vector2(0.42f, 0.38f) } });
+            Shape(boat, Palette.Face(1), 0, new List<Vector2[]> { new[] { new Vector2(-0.3f, 0.38f), new Vector2(-0.05f, 0.85f), new Vector2(-0.05f, 0.38f) } });
+        }
+
+        /// <summary>Stars, and a bite out of the sun that makes it a moon.</summary>
+        private void BuildNight()
+        {
+            Shape(_parts[0], Palette.SunGlow, -0.01f, Disc(0.06f, 0.04f, 0.115f));
+            var random = new System.Random(4);
+            for (var i = 0; i < 60; i++)
+            {
+                var star = Group("Star", transform, 0.45f);
+                star.localPosition += new Vector3((float)(random.NextDouble() * 4) - 2, 1 - (float)random.NextDouble(), 0);
+                Shape(star, Palette.Sun, 0, new List<Vector2[]> { new[] { new Vector2(0, 1), new Vector2(0.3f, 0), new Vector2(0, -1), new Vector2(-0.3f, 0) }, new[] { new Vector2(-1, 0), new Vector2(0, 0.3f), new Vector2(1, 0), new Vector2(0, -0.3f) } });
+                _stars.Add((star, 0.008f + ((float)random.NextDouble() * 0.012f)));
+            }
+        }
+
+        private void BuildSnow()
+        {
+            var random = new System.Random(5);
+            for (var i = 0; i < 170; i++)
+            {
+                var flake = Group("Snow", transform, i % 2 == 0 ? 0.05f : 0.32f);
+                var size = 0.006f + ((float)random.NextDouble() * 0.009f);
+                Shape(flake, Palette.Cloud, 0, Disc(0, 0, size));
+                _snow.Add((flake, (float)(random.NextDouble() * 4) - 2, (float)random.NextDouble() * 2.2f, 0.05f + (size * 6)));
+            }
+        }
+
+        /// <summary>What moves in some landscapes.</summary>
+        private void MoveWeather()
+        {
+            var now = Time.unscaledTime;
+            foreach (var (flake, x, y, speed) in _snow)
+            {
+                var at = flake.localPosition;
+                flake.localPosition = new Vector3(x + (Mathf.Sin((now * 0.7f) + (y * 9)) * 0.03f), 1.1f - Mathf.Repeat(y + (now * speed), 2.2f), at.z);
+            }
+            for (var i = 0; i < _stars.Count; i++)
+                _stars[i].Item.localScale = Vector3.one * (_stars[i].Size * (0.75f + (0.35f * Mathf.Sin((now * 1.3f) + (i * 2.1f)))));
+            if (_world != World.Island) return;
+            for (var i = 2; i < _parts.Length; i++)
+            {
+                var at = _parts[i].localPosition;
+                at.x = Mathf.Sin((now * 0.5f) + (i * 1.7f)) * 0.035f;
+                _parts[i].localPosition = at;
+            }
         }
 
         /// <summary>About one unit high, standing on 0.</summary>
@@ -337,7 +405,7 @@ namespace Tumblepip.View
                 return puffs;
             }
             Shape(cloud, Color.Lerp(Palette.Background, Palette.Ink, 0.2f), 0.01f, Puffs(0.008f, -0.012f));
-            Shape(cloud, Palette.Sheet, 0, Puffs(0, 0));
+            Shape(cloud, Palette.Cloud, 0, Puffs(0, 0));
             return cloud;
         }
 
@@ -351,8 +419,8 @@ namespace Tumblepip.View
                 new[] { new Vector2(-0.05f, 0), new Vector2(-0.05f, 0.2f), new Vector2(0.05f, 0.2f), new Vector2(0.05f, 0) },
             });
             Vector2 top = new Vector2(0, 1), left = new Vector2(-0.28f, 0.2f), right = new Vector2(0.28f, 0.2f), middle = new Vector2(0, 0.2f);
-            Shape(tree, Palette.Leaf, 0.001f, new List<Vector2[]> { new[] { left, top, middle } });
-            Shape(tree, Palette.LeafShade, 0.001f, new List<Vector2[]> { new[] { middle, top, right } });
+            Shape(tree, Palette.Tree, 0.001f, new List<Vector2[]> { new[] { left, top, middle } });
+            Shape(tree, Palette.TreeShade, 0.001f, new List<Vector2[]> { new[] { middle, top, right } });
         }
 
         private static Transform Group(string name, Transform parent, float depth)

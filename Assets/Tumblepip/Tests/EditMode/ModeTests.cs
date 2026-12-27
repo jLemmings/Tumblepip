@@ -44,8 +44,11 @@ namespace Tumblepip.Tests
         }
 
         [Test]
-        public void PuzzlesGetLonger() =>
-            Assert.That(Puzzle.All.Select(p => p.Solution.Length), Is.Ordered);
+        public void PuzzlesGetLonger()
+        {
+            Assert.That(Puzzle.All.Take(Puzzle.SecondPart).Select(p => p.Solution.Length), Is.Ordered);
+            Assert.That(Puzzle.All.Skip(Puzzle.SecondPart).Select(p => p.Solution.Length), Is.Ordered);
+        }
 
         [Test]
         public void QuickMovesGiveTheSamePuzzleAsSlowOnes()

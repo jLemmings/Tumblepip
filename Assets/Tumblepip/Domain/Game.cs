@@ -213,44 +213,51 @@ namespace Tumblepip.Domain
             p.Heading = dir;
             var x = p.X + dir.Dx();
             var y = p.Y + dir.Dy();
-            if (!InBounds(x, y) || PlayerAt(x, y) != null) return;
             var under = DieAt(p.X, p.Y);
+            var kind = KindOf(p, dir, under != null && under.Phase == DiePhase.Solid);
+            if (kind == MoveKind.None) return;
             var target = DieAt(x, y);
-            if (target != null && under != null && under.Phase == DiePhase.Solid && CanCrush(target))
+            if (kind == MoveKind.Roll)
             {
-                _dice.Remove(target);
-                target = null;
+                if (target != null) _dice.Remove(target);
+                under.Orientation = under.Orientation.Roll(dir);
+                StartMoving(under, x, y, p, rolled: true);
             }
+            else if (kind == MoveKind.Push) StartMoving(target, x + dir.Dx(), y + dir.Dy(), p, rolled: false);
+            MoveTo(p, x, y);
+        }
 
-            if (target == null)
-            {
-                if (under != null && under.Phase == DiePhase.Solid)
-                {
-                    under.Orientation = under.Orientation.Roll(dir);
-                    StartMoving(under, x, y, p, rolled: true);
-                }
-                MoveTo(p, x, y);
-                return;
-            }
-            if (target.Phase == DiePhase.Moving) return;
+        /// <summary>
+        /// What a move would do once the current one is over, and the number
+        /// that a roll brings up or that is on the die ahead. 0 is the floor.
+        /// </summary>
+        public (MoveKind Kind, int Number) Preview(Player p, Direction dir)
+        {
+            var under = DieAt(p.X, p.Y);
+            var kind = KindOf(p, dir, under != null && (under.Phase == DiePhase.Solid || under.Phase == DiePhase.Moving));
+            return (kind, kind == MoveKind.Roll ? under.Orientation.Roll(dir).Top : DieAt(p.X + dir.Dx(), p.Y + dir.Dy())?.Top ?? 0);
+        }
+
+        /// <param name="canRoll">Whether the player stands on a die that can roll.</param>
+        private MoveKind KindOf(Player p, Direction dir, bool canRoll)
+        {
+            var x = p.X + dir.Dx();
+            var y = p.Y + dir.Dy();
+            if (!InBounds(x, y) || PlayerAt(x, y) != null) return MoveKind.None;
+            var target = DieAt(x, y);
+            if (target == null || (canRoll && CanCrush(target))) return canRoll ? MoveKind.Roll : MoveKind.Walk;
+            if (target.Phase == DiePhase.Moving) return MoveKind.None;
 
             // Stepping down is always possible, climbing up to half a die.
+            var under = DieAt(p.X, p.Y);
             var from = under == null ? 0 : HeightOf(under);
-            if (HeightOf(target) - from <= FullHeight / 2)
-            {
-                MoveTo(p, x, y);
-                return;
-            }
+            if (HeightOf(target) - from <= FullHeight / 2) return MoveKind.Walk;
 
             // Too tall to climb: push it if there is room behind.
             var behindX = x + dir.Dx();
             var behindY = y + dir.Dy();
-            if (under == null && target.Phase == DiePhase.Solid && InBounds(behindX, behindY)
-                && DieAt(behindX, behindY) == null && PlayerAt(behindX, behindY) == null)
-            {
-                StartMoving(target, behindX, behindY, p, rolled: false);
-                MoveTo(p, x, y);
-            }
+            return under == null && target.Phase == DiePhase.Solid && InBounds(behindX, behindY)
+                && DieAt(behindX, behindY) == null && PlayerAt(behindX, behindY) == null ? MoveKind.Push : MoveKind.None;
         }
 
         /// <summary>A new die that is at most half out disappears under one that rolls over it.</summary>

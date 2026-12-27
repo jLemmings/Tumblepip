@@ -27,9 +27,13 @@ namespace Tumblepip.Domain
             Solution = solution;
         }
 
+        /// <summary>From this one on, the puzzles start short again.</summary>
+        public const int SecondPart = 24;
+
         /// <summary>
         /// Found by trying random boards and searching for the shortest
         /// solution with these rules. A change to the rules can break them.
+        /// Phones remember the solved ones by their place, so add new ones at the end.
         /// </summary>
         public static readonly IReadOnlyList<Puzzle> All = new[]
         {
@@ -57,6 +61,43 @@ namespace Tumblepip.Domain
             new Puzzle(5, 3, 0, 1, "42462 22231 12214 31312 01462 21462", "NEEESSENWWNSW"),
             new Puzzle(4, 4, 0, 2, "02421 13462 32564 00142 03214 33154", "EESENWWNESSWNW"),
             new Puzzle(4, 3, 3, 2, "21214 30365 11312 02541 32462", "NNWWSWSENNWSENE"),
+
+            new Puzzle(4, 3, 1, 0, "10312 01263 12231 20142 02263", "ESWNW"),
+            new Puzzle(5, 3, 2, 1, "21462 31632 10263", "ENWSW"),
+            new Puzzle(4, 3, 1, 0, "10326 12456 22231", "ESSWN"),
+            new Puzzle(3, 3, 0, 0, "00462 11456 22312 10415 01123", "SSEENN"),
+            new Puzzle(4, 4, 3, 3, "33123 10231 11246 21421", "NWWNES"),
+            new Puzzle(5, 3, 3, 0, "30135 02365 12541 01326", "WWSSEN"),
+            new Puzzle(4, 3, 2, 0, "20142 22351 12214 00214 01415", "WWSESEN"),
+            new Puzzle(3, 4, 0, 1, "01536 13541 03365 10351 22513", "SSENENW"),
+            new Puzzle(4, 4, 0, 2, "02653 01154 10365 22326 00351", "SENNWSE"),
+            new Puzzle(5, 4, 0, 1, "01123 31263 11246 20624", "NEESWNE"),
+            new Puzzle(4, 4, 0, 1, "01653 13415 02231 21415 31536", "EEESWWWN"),
+            new Puzzle(5, 3, 1, 0, "10564 21541 32326 30326 40263", "EEESWWWN"),
+            new Puzzle(5, 4, 4, 2, "42142 21653 11246 20462", "NNWWWSEN"),
+            new Puzzle(3, 3, 0, 2, "02415 00214 12564 21351", "NENWSESE"),
+            new Puzzle(3, 4, 2, 0, "20246 12231 10624 03624 01123", "WSWSSENNN"),
+            new Puzzle(5, 3, 1, 2, "12421 32142 41214 31231 21263", "NWNEEESSW"),
+            new Puzzle(4, 3, 3, 0, "30135 21214 02351 00421 31231", "WWWSSENNW"),
+            new Puzzle(3, 3, 2, 0, "20326 01214 10154 12645 22312", "WSESWNWNE"),
+            new Puzzle(4, 4, 3, 0, "30421 32246 11513 33263 02263 20632", "WSSWNEENWS"),
+            new Puzzle(3, 4, 0, 0, "00415 10536 21142 02456 20246", "ESSWNNEESW"),
+            new Puzzle(3, 3, 1, 2, "12456 01624 00231 10231 22142", "WNESENWSWN"),
+            new Puzzle(4, 3, 3, 0, "30564 32624 22421 12462 01415", "SWSENNWWWS"),
+            new Puzzle(4, 4, 3, 3, "33135 12365 31653 02231 00214 20263 23263", "WNNWWSENEEN"),
+            new Puzzle(3, 4, 2, 1, "21142 11263 12214 22456 01263", "WNESWSENNWS"),
+            new Puzzle(4, 4, 0, 1, "01214 23231 02123 12154 30135 21365", "SEENWSSENWN"),
+            new Puzzle(5, 4, 3, 2, "32536 21246 31154 13536 01231 12263", "SENWWWSEWNN"),
+            new Puzzle(3, 3, 2, 0, "20231 01415 22632 11645 10624", "WSENWSWSEENW"),
+            new Puzzle(4, 4, 1, 1, "11263 12462 22312 33231 01421 23214", "SSWNESENWNWS"),
+            new Puzzle(5, 4, 1, 0, "10415 00214 20263 30312 01365 13142", "SENESSWNWWNE"),
+            new Puzzle(5, 3, 2, 2, "22645 10246 00415 20421 12421 30351 40154", "NNWSEENWSENWW"),
+            new Puzzle(5, 4, 3, 1, "42231 10142 31456 30142 40246 23456 11653", "NWWSSSEENNEWN"),
+            new Puzzle(5, 4, 3, 3, "33365 12653 20263 43135 11456 31154 00246", "WWWNEENWSEWNN"),
+            new Puzzle(5, 3, 0, 0, "00541 02326 21421 32135 31541 01154 12326", "ESESWNEENWWSES"),
+            new Puzzle(5, 3, 2, 2, "20231 31645 00326 01326 10536 22231 12513", "EENWNESWNWWSSW"),
+            new Puzzle(5, 3, 1, 0, "10462 30231 12123 02154 42421 20536", "WSEEENWSENESSWW"),
+            new Puzzle(3, 3, 1, 2, "12135 21632 20142 22142 02231", "ENWWSENESWWNEENW"),
         };
 
         public string Solution { get; }

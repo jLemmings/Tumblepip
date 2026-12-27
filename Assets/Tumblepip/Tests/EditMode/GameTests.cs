@@ -41,6 +41,52 @@ namespace Tumblepip.Tests
         }
 
         [Test]
+        public void ThePreviewIsWhatHappens()
+        {
+            var seen = new HashSet<MoveKind>();
+            for (uint seed = 1; seed <= 30; seed++)
+            {
+                var g = Game.Create(seed, new[] { 0 }, GameConfig.For(GameMode.Endless));
+                var random = new System.Random((int)seed);
+                var pip = g.Players[0];
+                for (var i = 0; i < 1500 && !g.IsOver; i++)
+                {
+                    if (pip.BusyTicks > 0)
+                    {
+                        g.Step(Nothing);
+                        continue;
+                    }
+                    var direction = (Direction)random.Next(4);
+                    // Only what stays the same during the coming tick can be compared.
+                    var before = g.Preview(pip, direction);
+                    var copy = Game.Read(new BinaryReader(new MemoryStream(Snapshot(g))));
+                    copy.Step(Nothing);
+                    var after = copy.Preview(copy.Players[0], direction);
+                    var moves = pip.Moves;
+                    var from = (pip.X, pip.Y);
+                    g.Step(new Dictionary<int, Direction> { [0] = direction });
+                    if (before != after) continue;
+                    seen.Add(before.Kind);
+                    Assert.That(pip.Moves > moves, Is.EqualTo(before.Kind != MoveKind.None));
+                    if (before.Kind == MoveKind.Roll) Assert.That(g.DieAt(pip.X, pip.Y).Top, Is.EqualTo(before.Number));
+                    if (before.Kind == MoveKind.Push)
+                        Assert.That(g.DieAt(pip.X + direction.Dx(), pip.Y + direction.Dy()).Top, Is.EqualTo(before.Number));
+                    if (before.Kind == MoveKind.None) Assert.That((pip.X, pip.Y), Is.EqualTo(from));
+                }
+            }
+            Assert.That(seen, Is.EquivalentTo(Enum.GetValues(typeof(MoveKind))));
+        }
+
+        [Test]
+        public void ADieOnTheMoveAlreadyShowsWhatComesNext()
+        {
+            var g = Board(At(1, 1), new Die(1, 1, 1, Orientation.Initial));
+            g.Step(new Dictionary<int, Direction> { [0] = East });
+            Assert.That(g.DieAt(2, 1).Phase, Is.EqualTo(DiePhase.Moving));
+            Assert.That(g.Preview(g.Players[0], East), Is.EqualTo((MoveKind.Roll, Orientation.Initial.Roll(East).Roll(East).Top)));
+        }
+
+        [Test]
         public void ADieHas24Orientations() => Assert.That(Orientation.All, Has.Count.EqualTo(24));
 
         [Test]

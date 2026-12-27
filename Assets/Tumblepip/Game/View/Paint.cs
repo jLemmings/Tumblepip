@@ -32,6 +32,12 @@ namespace Tumblepip.View
             }
         }
 
+        /// <summary>After the dice got another look.</summary>
+        public static void RefreshDie()
+        {
+            if (_die != null) _die.SetTexture(BaseMap, DieArt.Texture);
+        }
+
         public static void Glow(Renderer renderer, Color color, Color glow)
         {
             _block ??= new MaterialPropertyBlock();

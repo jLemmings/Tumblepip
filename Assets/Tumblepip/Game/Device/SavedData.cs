@@ -38,11 +38,16 @@ namespace Tumblepip.Device
             set => Set(() => PlayerPrefs.SetInt(_prefix + "vibration", value ? 1 : 0));
         }
 
-        /// <summary>Arrow buttons in addition to swiping.</summary>
-        public bool Buttons
+        public ControlStyle Controls
         {
-            get => PlayerPrefs.GetInt(_prefix + "buttons", 1) == 1;
-            set => Set(() => PlayerPrefs.SetInt(_prefix + "buttons", value ? 1 : 0));
+            get
+            {
+                // Before there were more, the arrows could only be turned off.
+                var old = PlayerPrefs.GetInt(_prefix + "buttons", 1) == 1 ? ControlStyle.Arrows : ControlStyle.Swipe;
+                var saved = (ControlStyle)PlayerPrefs.GetInt(_prefix + "controls", (int)old);
+                return System.Enum.IsDefined(typeof(ControlStyle), saved) ? saved : ControlStyle.Arrows;
+            }
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "controls", (int)value));
         }
 
         public int BestScore => PlayerPrefs.GetInt(_prefix + "best_score", 0);
@@ -95,9 +100,66 @@ namespace Tumblepip.Device
 
         public void AddSeeds(int seeds, int chain) => Set(() =>
         {
+            PlayerPrefs.SetInt(_prefix + "coins", Coins + Shop.CoinsFor(Seeds, Seeds + seeds));
             PlayerPrefs.SetInt(_prefix + "seeds", Seeds + seeds);
             PlayerPrefs.SetInt(_prefix + "best_chain", Mathf.Max(chain, BestChain));
         });
+
+        /// <summary>To spend in the shop.</summary>
+        public int Coins => PlayerPrefs.GetInt(_prefix + "coins", 0);
+
+        public void AddCoins(int coins) => Set(() => PlayerPrefs.SetInt(_prefix + "coins", Coins + coins));
+
+        /// <summary>How many daily gifts were collected, and when the last one.</summary>
+        public int Gifts => PlayerPrefs.GetInt(_prefix + "gifts", 0);
+        public int LastGiftDay => PlayerPrefs.GetInt(_prefix + "gift_day", 0);
+
+        public void CollectGift(int day) => Set(() =>
+        {
+            PlayerPrefs.SetInt(_prefix + "coins", Coins + Shop.GiftFor(Gifts));
+            PlayerPrefs.SetInt(_prefix + "gifts", Gifts + 1);
+            PlayerPrefs.SetInt(_prefix + "gift_day", day);
+        });
+
+        /// <summary>The dice in use.</summary>
+        public DiceSkin DiceSkin
+        {
+            get => Chosen("dice", i => Owns((DiceSkin)i), DiceSkin.Royal);
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "dice", (int)value));
+        }
+
+        /// <summary>The landscape in use.</summary>
+        public World World
+        {
+            get => Chosen("world", i => Owns((World)i), World.Night);
+            set => Set(() => PlayerPrefs.SetInt(_prefix + "world", (int)value));
+        }
+
+        public bool Owns(DiceSkin skin) => Shop.PriceOf(skin) == 0 || Has("own_dice", (int)skin);
+        public bool Owns(World world) => Shop.PriceOf(world) == 0 || Has("own_worlds", (int)world);
+
+        /// <summary>Returns false if it is there already or costs too much.</summary>
+        public bool Buy(DiceSkin skin) => !Owns(skin) && Buy("own_dice", (int)skin, Shop.PriceOf(skin));
+        public bool Buy(World world) => !Owns(world) && Buy("own_worlds", (int)world, Shop.PriceOf(world));
+
+        private bool Has(string key, int item) => (PlayerPrefs.GetInt(_prefix + key, 0) & (1 << item)) != 0;
+
+        private bool Buy(string key, int item, int price)
+        {
+            if (Coins < price) return false;
+            Set(() =>
+            {
+                PlayerPrefs.SetInt(_prefix + "coins", Coins - price);
+                PlayerPrefs.SetInt(_prefix + key, PlayerPrefs.GetInt(_prefix + key, 0) | (1 << item));
+            });
+            return true;
+        }
+
+        private T Chosen<T>(string key, System.Func<int, bool> owns, T last) where T : struct, System.Enum
+        {
+            var item = PlayerPrefs.GetInt(_prefix + key, 0);
+            return item > 0 && item <= System.Convert.ToInt32(last) && owns(item) ? (T)System.Enum.ToObject(typeof(T), item) : default;
+        }
 
         public Progress Progress => new Progress(Seeds, BestChain, SolvedPuzzles.Count, BlueprintsSolved);
 
@@ -196,10 +258,11 @@ namespace Tumblepip.Device
         {
             foreach (var key in new[]
             {
-                "name", "sound", "vibration", "buttons", "best_score", "best_chain", "knows_rules", "solo_game",
+                "name", "sound", "vibration", "buttons", "controls", "best_score", "best_chain", "knows_rules", "solo_game",
                 "daily_day", "daily_game", "daily_score", "daily_chain", "puzzles", "opponents", "opponent_level",
                 "opponent_mode", "best_countdown", "best_orders", "blueprint_level", "blueprint_stars",
                 "blueprints_solved", "seeds", "garden_seen", "look", "solo_challenge",
+                "coins", "gifts", "gift_day", "dice", "world", "own_dice", "own_worlds",
             })
                 PlayerPrefs.DeleteKey(_prefix + key);
         }

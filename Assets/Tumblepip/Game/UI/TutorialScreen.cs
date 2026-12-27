@@ -33,11 +33,12 @@ namespace Tumblepip.UI
             Add(Ui.Box("play safe",
                 _lesson,
                 Stage,
-                Ui.Box("pad-area", Pad)));
+                PadArea));
             _panel.Add(Ui.Box("dialog",
                 Ui.Box("row centred", new Mark(true, 48)),
                 Ui.Text(Tr("You know the rules!"), "heading"),
                 Ui.Text(Tr("In a real game, new dice keep coming. Don't let the board fill up."), "muted centre"),
+                Ui.Text(Tr("There are other controls in the settings."), "muted centre"),
                 Ui.Button("finish", Tr("Play"), app.FinishTutorial, "primary")));
             Add(_panel);
         }
@@ -46,6 +47,7 @@ namespace Tumblepip.UI
 
         public override void Refresh()
         {
+            RefreshControls(_session);
             if (_session.Missed > _missed) Popup(Tr("Too late. Try again!"), Palette.Bad, StagePoint(0.12f), false);
             _missed = _session.Missed;
 
@@ -63,9 +65,9 @@ namespace Tumblepip.UI
             _text.text = isRight ? ReasonFor(_session.Lesson) : TaskOf(_session.Lesson);
         }
 
-        private static string TaskOf(int lesson) => lesson switch
+        private string TaskOf(int lesson) => lesson switch
         {
-            0 => Tr("Swipe or use the arrows. Pip rolls the die along. Roll it three times and watch the number on top."),
+            0 => ControlStyles.HowTo(_app.Saved.Controls) + " " + Tr("Pip rolls the die along. Roll it three times and watch the number on top."),
             1 => Tr("Two 2s that touch start to sink. Roll to the right, next to the other 2. It takes three 3s, four 4s and so on."),
             2 => Tr("The 3s are sinking. Roll another 3 against them, to the right, before they are gone. That is a chain, and it's worth more."),
             3 => Tr("A 1 is special. Roll it to the right, next to the sinking dice, and all other 1s on the board sink."),
